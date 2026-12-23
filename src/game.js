@@ -409,6 +409,7 @@
     }
 
     returnToTitle() {
+      const fromGameOver = this.screenState === 'gameover' && !this.runStats.revived;
       this.screenState = 'title';
       this.modalType = null;
       Audio.setNightMode(false);
@@ -416,6 +417,7 @@
       this.ui.showScreen('title');
       this.ui.refreshTitleStats();
       SDK.gameplayStop();
+      if (fromGameOver) SDK.requestInterstitialAd(this.save.runs);
     }
 
     startLoop() {
@@ -1521,6 +1523,7 @@
         this.spawnShockwave(e.x, e.y, 180, '#ffd166');
         this.checkAch('night_5');
         this.showBanner(`${e.name} DEFEATED!`, '#ffd166', 3.0);
+        SDK.happytime();
         for (let i = 0; i < 12; i++) this.spawnDrop('coin', e.x, e.y);
         for (let i = 0; i < e.gems; i++) this.spawnDrop('gem', e.x, e.y);
         this.spawnChest(e.x, e.y, true);
@@ -1878,7 +1881,8 @@
       Save.save();
       SDK.sendScore(this.runStats.score);
       SDK.gameplayStop();
-      SDK.requestInterstitialAd(this.save.runs);
+      // Never stack a midgame ad on the same transition as the Rewarded Revive prompt!
+      if (this.runStats.revived) SDK.requestInterstitialAd(this.save.runs);
 
       this.ui.closeBuildDrawer();
       this.ui.openGameOver(reason, this);
