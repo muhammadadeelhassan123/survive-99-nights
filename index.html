@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b111c" />
+  <meta name="description" content="Survive 99 Nights: You Can't Survive 99 Nights — Gather, build circular defenses, wield axes and flintlock firearms, unlock 5 heroes, and keep the campfire alive!" />
+  <meta property="og:title" content="Survive 99 Nights: You Can't Survive 99 Nights" />
+  <meta property="og:description" content="Keep the campfire alive through endless nights, unlock 5 heroes, and conquer Elder Hollow." />
+  <meta property="og:image" content="assets/keyart.webp" />
+  <title>Survive 99 Nights: You Can't Survive 99 Nights</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon.png" />
+  <link rel="icon" type="image/webp" href="assets/favicon.webp" />
+  <link rel="apple-touch-icon" href="assets/icon-rounded.webp" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+  <canvas id="game-canvas" aria-label="Survive 99 Nights game world"></canvas>
+
+  <!-- ==================== TITLE SCREEN ==================== -->
+  <section id="screen-title" class="screen-title">
+    <img class="title-bg" src="assets/keyart.webp" alt="Survive 99 Nights forest scene"
+      onerror="this.style.display='none'" />
+    <div class="title-mist"></div>
+    <div class="title-hearth-glow"></div>
+    <div id="title-eyes" class="title-eyes"></div>
+    <div class="title-scrim"></div>
+    <div id="title-embers" class="ember-layer"></div>
+
+    <div class="title-top">
+      <div class="title-currencies">
+        <span class="cur-pill gold"><span data-icon="coin"></span><span id="title-coins">0</span></span>
+        <span class="cur-pill gem"><span data-icon="gem"></span><span id="title-gems">0</span></span>
+        <span class="cur-pill score" title="Best Score"><span data-icon="score"></span><span
+            id="title-score">0</span></span>
+        <span class="cur-pill best" id="title-best">BEST N0</span>
+        <span class="cur-pill" id="title-streak">STREAK 1D</span>
+      </div>
+      <div class="title-top-actions">
+        <button id="btn-help-title" class="icon-btn" aria-label="Controls Guide"><span data-icon="help"></span></button>
+        <button id="btn-title-mute" class="icon-btn" aria-label="Toggle Sound"><span
+            data-icon="soundOn"></span></button>
+      </div>
+    </div>
+
+    <div class="title-center">
+      <img id="title-logo-img" class="title-logo" src="assets/logo.webp" alt="Survive 99 Nights: You Can't Survive 99 Nights" />
+    </div>
+
+    <button id="title-hero-card" class="title-hero-card" aria-label="Select Hero">
+      <div class="thc-pedestal">
+        <img id="title-hero-img" src="assets/sprites/hero_lumberjack.webp" alt="Selected hero" />
+      </div>
+      <div class="thc-meta">
+        <strong id="title-hero-name">Woodcutter</strong>
+        <span class="thc-cta">SWITCH ›</span>
+      </div>
+    </button>
+
+    <div class="title-bottom">
+      <button id="btn-play" class="gbtn gbtn-gold btn-play">PLAY</button>
+      <div class="title-sub-btns">
+        <button id="btn-shop" class="gbtn gbtn-dark"><span data-icon="shop"></span>UPGRADES</button>
+        <button id="btn-heroes-title" class="gbtn gbtn-dark"><span data-icon="shield"></span>HEROES</button>
+        <button id="btn-achievements" class="gbtn gbtn-dark"><span data-icon="trophy"></span>BADGES</button>
+      </div>
+      <div class="title-hint-pill">WASD / Arrows / Click · Auto-Gather &amp; Combat · [B] Build</div>
+    </div>
+  </section>
+
+  <!-- ==================== IN-GAME HUD ==================== -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-top">
+      <div class="hud-bars">
+        <div class="meter-row">
+          <span class="meter-badge hp" data-icon="heart"></span>
+          <div class="meter hp">
+            <div id="hud-hp-fill" class="meter-fill hp" style="width:100%"></div>
+            <div class="meter-label"><span>HP</span><span id="hud-hp-text">120/120</span></div>
+          </div>
+        </div>
+        <div class="meter-row">
+          <span class="meter-badge fire" data-icon="flame"></span>
+          <div class="meter fire">
+            <div id="hud-fire-fill" class="meter-fill fire" style="width:100%"></div>
+            <div class="meter-label"><span>FIRE</span><span id="hud-fire-text">100%</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-center-stack">
+        <div class="hud-center-phase">
+          <div id="hud-night" class="hud-night">NIGHT 1</div>
+          <div id="hud-phase" class="hud-phase">DAY · 25s</div>
+          <div class="phase-track">
+            <div id="hud-phase-bar"></div>
+          </div>
+        </div>
+        <div class="hud-score-pill" title="Live Score">
+          <span data-icon="score"></span><span id="hud-score">0</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-top-btns">
+          <button id="btn-mute" class="icon-btn" aria-label="Toggle Sound"><span data-icon="soundOn"></span></button>
+          <button id="btn-pause" class="icon-btn" aria-label="Pause Game"><span data-icon="pause"></span></button>
+        </div>
+        <div class="res-strip">
+          <span class="res-chip wood" title="Wood"><span data-icon="wood"></span><span id="hud-wood">0</span></span>
+          <span class="res-chip stone" title="Stone"><span data-icon="stone"></span><span id="hud-stone">0</span></span>
+          <span class="res-chip berry" title="Berries"><span data-icon="berry"></span><span
+              id="hud-berry">0</span></span>
+          <span class="res-chip coin" title="Coins"><span data-icon="coin"></span><span id="hud-coins">0</span></span>
+          <span class="res-chip gem" title="Gems"><span data-icon="gem"></span><span id="hud-gems">0</span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tall, crisp Onboarding Quest Guide Card -->
+    <div id="quest-card" class="quest-card hidden">
+      <div id="quest-steps" class="quest-steps"></div>
+      <div class="quest-row">
+        <span id="quest-icon" class="quest-icon"></span>
+        <div class="quest-body">
+          <div class="quest-head"><span id="quest-title">Chop 2 Trees</span><span id="quest-prog">0/2</span></div>
+          <div id="quest-hint" class="quest-hint">Walk next to the marked pine tree to auto-chop</div>
+          <div class="quest-track">
+            <div id="quest-fill" class="quest-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="boss-bar" class="boss-bar-wrap hidden">
+      <div class="boss-bar-head"><span id="boss-name">ELDER HOLLOW</span><span id="boss-hp-text">1250/1250</span></div>
+      <div class="boss-bar-track">
+        <div id="boss-hp-fill" class="boss-bar-fill" style="width:100%"></div>
+      </div>
+    </div>
+
+    <div id="hud-combo" class="hud-combo hidden">x3 COMBO</div>
+
+    <div class="hud-bottom">
+      <div class="hud-bottom-left">
+        <div id="weapon-bar" class="weapon-bar" aria-label="Switch weapon">
+          <button class="wep-btn active" data-wep="axe" title="Axe [1]"><span class="keycap">1</span><img
+              class="wep-img" src="assets/sprites/wep_axe.webp" alt="Axe" /><small>AXE</small></button>
+          <button class="wep-btn" data-wep="flintlock" title="Flintlock Pistol [2]"><span class="keycap">2</span><img
+              class="wep-img" src="assets/sprites/wep_flintlock.webp" alt="Pistol" /><small>PISTOL</small></button>
+          <button class="wep-btn" data-wep="scatter" title="Scatter Shotgun [3]"><span class="keycap">3</span><img
+              class="wep-img" src="assets/sprites/wep_scatter.webp" alt="Shotgun" /><small>SHOTGUN</small></button>
+        </div>
+        <div id="joy-zone" class="joy-zone" aria-label="Movement joystick">
+          <div id="joy-knob" class="joy-knob"></div>
+        </div>
+      </div>
+
+      <div class="action-cluster">
+        <button id="btn-stoke" class="act-btn" aria-label="Add Wood to Fire">
+          <span class="keycap">F</span>
+          <span data-icon="flame"></span>
+          <span>STOKE</span>
+        </button>
+        <button id="btn-berry" class="act-btn" aria-label="Eat Berry to Heal">
+          <span class="keycap">Q</span>
+          <span data-icon="berry"></span>
+          <span>HEAL</span>
+        </button>
+        <button id="btn-build-quick" class="act-btn" aria-label="Build Defense">
+          <span class="keycap">B</span>
+          <span id="build-badge" class="build-badge hidden"></span>
+          <span data-icon="hammer"></span>
+          <span>BUILD</span>
+        </button>
+        <button id="btn-dash" class="act-btn dash" aria-label="Dash">
+          <span class="keycap">SPC</span>
+          <div id="dash-cd-overlay" class="cd-overlay"></div>
+          <span data-icon="dash"></span>
+          <span>DASH</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== BOTTOM CENTER BUILD DRAWER ==================== -->
+  <div id="build-drawer" class="build-drawer hidden"></div>
+
+  <!-- ==================== EVENT BANNER & TOAST ==================== -->
+  <div id="event-banner" class="event-banner hidden"></div>
+  <div id="toast" class="toast"></div>
+
+  <!-- ==================== GENERIC MODAL ==================== -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div id="modal-box" class="modal-box"></div>
+  </div>
+
+  <!-- ==================== SCRIPTS ==================== -->
+  <script src="src/config.js"></script>
+  <script src="src/sdk.js"></script>
+  <script src="src/state.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/textures.js"></script>
+  <script src="src/sprites.js"></script>
+  <script src="src/entities.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/ui.js"></script>
+  <script src="src/game.js"></script>
+  <script src="src/main.js"></script>
+</body>
+
+</html>
