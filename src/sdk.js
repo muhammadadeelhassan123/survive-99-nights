@@ -1,7 +1,7 @@
 (function () {
   window.LC = window.LC || {};
 
-  // Multi-platform HTML5 SDK adapter (YouTube Playables, CrazyGames v3, Poki v2, Standalone).
+  // Multi-platform HTML5 SDK adapter (YouTube Playables, CrazyGames v3, Poki v2, Playgama Bridge v2, Standalone).
   // Strictly privacy-first: zero cookies, zero tracking, zero PII, static non-user rewardId strings only.
   class PlatformSDK {
     constructor() {
@@ -11,6 +11,13 @@
       this.cg = null;
       this.cgEnv = 'uninitialized';
       this.poki = null;
+      this.pg = null;
+      this._pgReady = false;
+      this._pgLoaded = false;
+      this._pgRewardCb = null;
+      this._pgInterstitialCb = null;
+      this.language = 'en';
+      this._pgInLevel = false;
       this.isYouTube = false;
       this.inYouTubeEnv = false;
       this._ytLoaded = false;
@@ -32,7 +39,14 @@
     }
 
     get hasRewardedAds() {
+      if (this.platform === 'playgama') {
+        return this._pgReady && Boolean(this.pg && this.pg.advertisement && this.pg.advertisement.isRewardedSupported);
+      }
       return this.expectedPlatform !== 'standalone' || this.platform !== 'standalone';
+    }
+
+    get hideRewarded() {
+      return this.platform === 'playgama' && !this.hasRewardedAds;
     }
 
     init() {
@@ -105,12 +119,58 @@
           this.initPromise = Promise.resolve(this.poki.init()).catch(() => {});
           return;
         }
+
+        // 4. Playgama Bridge SDK v2
+        if (window.bridge && typeof window.bridge.initialize === 'function') {
+          this.pg = window.bridge;
+          this.platform = 'playgama';
+          this.initPromise = Promise.resolve(this.pg.initialize())
+            .then(() => {
+              this._pgReady = true;
+              const ev = this.pg.EVENT_NAME || {};
+              if (this.pg.platform) {
+                if (typeof this.pg.platform.language === 'string' && this.pg.platform.language) {
+                  this.language = this.pg.platform.language;
+                }
+                if (typeof this.pg.platform.isAudioEnabled === 'boolean') {
+                  this.audioEnabled = this.pg.platform.isAudioEnabled;
+                  if (!this.audioEnabled) {
+                    this.audioCallbacks.forEach((cb) => { try { cb(false); } catch (_) {} });
+                  }
+                }
+                if (typeof this.pg.platform.on === 'function') {
+                  this.pg.platform.on(ev.AUDIO_STATE_CHANGED || 'audio_state_changed', (enabled) => {
+                    const en = Boolean(enabled);
+                    this.audioEnabled = en;
+                    this.audioCallbacks.forEach((cb) => { try { cb(en); } catch (_) {} });
+                  });
+                  this.pg.platform.on(ev.PAUSE_STATE_CHANGED || 'pause_state_changed', (paused) => {
+                    if (paused) this._emitPause();
+                    else this._emitResume();
+                  });
+                }
+              }
+              if (this.pg.advertisement && typeof this.pg.advertisement.on === 'function') {
+                this.pg.advertisement.on(ev.REWARDED_STATE_CHANGED || 'rewarded_state_changed', (state) => {
+                  if (this._pgRewardCb) this._pgRewardCb(String(state || ''));
+                });
+                this.pg.advertisement.on(ev.INTERSTITIAL_STATE_CHANGED || 'interstitial_state_changed', (state) => {
+                  if (this._pgInterstitialCb) this._pgInterstitialCb(String(state || ''));
+                });
+              }
+            })
+            .catch(() => {
+              this._pgReady = false;
+            });
+          return;
+        }
       } catch (_) {
         this.platform = 'standalone';
         this.isYouTube = false;
         this.yt = null;
         this.cg = null;
         this.poki = null;
+        this.pg = null;
       }
     }
 
@@ -201,8 +261,41 @@
       try {
         if (this.isYouTube && this.yt.game && this.yt.game.gameReady) {
           this.yt.game.gameReady();
+        } else if (this.platform === 'playgama') {
+          this._enqueue(() => {
+            if (this._pgReady && this.pg.platform && typeof this.pg.platform.sendMessage === 'function') {
+              this.pg.platform.sendMessage('game_ready');
+            }
+          });
         }
       } catch (_) {}
+    }
+
+    reportLoadingProgress(pct) {
+      if (this.platform === 'playgama' && this._pgReady && this.pg && typeof this.pg.setGameLoadingProgress === 'function') {
+        try {
+          const val = Math.max(0, Math.min(100, Math.round((pct || 0) * 100)));
+          this.pg.setGameLoadingProgress(val);
+        } catch (_) {}
+      }
+    }
+
+    _pgSend(msg, opts) {
+      if (this.platform !== 'playgama') return;
+      this._enqueue(() => {
+        if (this._pgReady && this.pg && this.pg.platform && typeof this.pg.platform.sendMessage === 'function') {
+          if (opts !== undefined) this.pg.platform.sendMessage(msg, opts);
+          else this.pg.platform.sendMessage(msg);
+        }
+      });
+    }
+
+    _pgPlacement(rewardId) {
+      const id = this._sanitizeRewardId(rewardId);
+      if (id === 'revive-run') return 'revive';
+      if (id === 'double-end-coins') return 'double_coins';
+      if (id === 'double-chest-loot') return 'double_chest';
+      return id;
     }
 
     gameplayStart() {
@@ -212,6 +305,9 @@
         this._enqueue(() => { if (this._cgActive()) this.cg.game.gameplayStart(); });
       } else if (this.platform === 'poki' && this.poki && typeof this.poki.gameplayStart === 'function') {
         this._enqueue(() => this.poki.gameplayStart());
+      } else if (this.platform === 'playgama') {
+        if (!this._pgInLevel) { this._pgInLevel = true; this._pgSend('level_started'); }
+        else this._pgSend('level_resumed');
       }
     }
 
@@ -222,12 +318,24 @@
         this._enqueue(() => { if (this._cgActive()) this.cg.game.gameplayStop(); });
       } else if (this.platform === 'poki' && this.poki && typeof this.poki.gameplayStop === 'function') {
         this._enqueue(() => this.poki.gameplayStop());
+      } else if (this.platform === 'playgama') {
+        this._pgSend('level_paused');
+      }
+    }
+
+    levelFailed(night) {
+      if (this.platform === 'playgama') {
+        this._pgInLevel = false;
+        this._pgSend('level_failed', { level: String(night || 1) });
       }
     }
 
     happytime() {
       if (this._cgActive() && this.cg.game && typeof this.cg.game.happytime === 'function') {
         try { this.cg.game.happytime(); } catch (_) {}
+      }
+      if (this.platform === 'playgama') {
+        this._pgSend('player_got_achievement');
       }
     }
 
@@ -258,6 +366,23 @@
           } catch (_) {}
         }
       }
+      if (this.platform === 'playgama') {
+        await this.initPromise;
+        if (this._pgReady && this.pg.storage && typeof this.pg.storage.get === 'function') {
+          try {
+            const raw = await this.pg.storage.get([key]);
+            const val = Array.isArray(raw) ? raw[0] : raw;
+            this._pgLoaded = true;
+            if (typeof val === 'string' && val) return val;
+            if (val && typeof val === 'object' && !Array.isArray(val)) return JSON.stringify(val);
+            return null;
+          } catch (_) {
+            this._pgLoaded = true;
+            return null;
+          }
+        }
+        return null;
+      }
       if (this.isYouTube && this.yt.game && typeof this.yt.game.loadData === 'function') {
         try {
           const data = await this.yt.game.loadData();
@@ -278,6 +403,13 @@
     }
 
     saveData(key, jsonStr) {
+      if (this.platform === 'playgama') {
+        if (!this._pgReady || !this._pgLoaded) return;
+        if (this.pg.storage && typeof this.pg.storage.set === 'function') {
+          try { Promise.resolve(this.pg.storage.set([key], [jsonStr])).catch(() => {}); } catch (_) {}
+        }
+        return;
+      }
       if (this._cgActive() && this.cg.data && typeof this.cg.data.setItem === 'function') {
         try {
           this.cg.data.setItem(key, jsonStr);
@@ -420,7 +552,53 @@
           return;
         }
 
-        // 4. Portal build whose SDK was blocked (e.g. adblocker): NEVER grant fake free reward!
+        // 4. Playgama Bridge v2 Rewarded Ad (reward granted strictly on 'rewarded' state)
+        if (this.platform === 'playgama' && this.pg && this.pg.advertisement) {
+          this.gameplayStop();
+          let settled = false;
+          let rewarded = false;
+          let opened = false;
+          const once = (ok, errTag, errMsg) => {
+            if (settled) return;
+            settled = true;
+            this._pgRewardCb = null;
+            if (safetyTimer) clearTimeout(safetyTimer);
+            if (opened) this._emitResume();
+            if (!ok) {
+              this._showNotice(errTag || 'NO AD AVAILABLE', label || 'Reward Unavailable', errMsg || 'Please try again in a moment.', 1150)
+                .then(() => finish(false));
+              return;
+            }
+            finish(true);
+          };
+          this.initPromise.then(() => {
+            if (!this._pgReady || !this.pg.advertisement.isRewardedSupported || typeof this.pg.advertisement.showRewarded !== 'function') {
+              once(false, 'ADS UNAVAILABLE', 'Bonus ads are not active on this platform yet');
+              return;
+            }
+            this._pgRewardCb = (state) => {
+              if (state === 'opened') {
+                opened = true;
+                if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+                this._emitPause();
+              } else if (state === 'rewarded') {
+                rewarded = true;
+              } else if (state === 'closed') {
+                once(rewarded, 'AD SKIPPED', 'Watch the full ad to claim the bonus');
+              } else if (state === 'failed') {
+                once(false, 'NO AD AVAILABLE', 'Please try again in a moment');
+              }
+            };
+            try {
+              this.pg.advertisement.showRewarded(this._pgPlacement(safeId));
+            } catch (_) {
+              once(false, 'NO AD AVAILABLE', 'Please try again in a moment');
+            }
+          }).catch(() => once(false));
+          return;
+        }
+
+        // 5. Portal build whose SDK was blocked (e.g. adblocker): NEVER grant fake free reward!
         if (this.expectedPlatform !== 'standalone') {
           this._showNotice('AD UNAVAILABLE', label || 'Reward Unavailable', 'Please try again when ads are available.', 1100)
             .then(() => finish(false));
@@ -438,12 +616,16 @@
       });
     }
 
-    // Natural break interstitial / midgame / commercialBreak (cooldown-protected, skipped on first run).
+    // Natural break interstitial / midgame / commercialBreak.
+    // On Playgama, let the Bridge manage ad frequency (no custom cooldown timer!).
     requestInterstitialAd(runsCompleted) {
-      if (this._adBusy || (runsCompleted || 0) < 2) return;
-      const now = Date.now();
-      if (now - this.lastInterstitialAt < this.interstitialCooldownMs) return;
-      this.lastInterstitialAt = now;
+      if (this._adBusy) return;
+      if (this.platform !== 'playgama') {
+        if ((runsCompleted || 0) < 2) return;
+        const now = Date.now();
+        if (now - this.lastInterstitialAt < this.interstitialCooldownMs) return;
+        this.lastInterstitialAt = now;
+      }
 
       try {
         if (this.platform === 'youtube' && this.yt && this.yt.ads && typeof this.yt.ads.requestInterstitialAd === 'function') {
@@ -496,6 +678,38 @@
             this._adBusy = false;
             this._emitResume();
           });
+          return;
+        }
+
+        if (this.platform === 'playgama' && this.pg && this.pg.advertisement) {
+          this._adBusy = true;
+          this.gameplayStop();
+          let done = false;
+          let opened = false;
+          let t = setTimeout(() => finish(), 12000);
+          const finish = () => {
+            if (done) return;
+            done = true;
+            this._pgInterstitialCb = null;
+            if (t) { clearTimeout(t); t = null; }
+            this._adBusy = false;
+            if (opened) this._emitResume();
+          };
+          this.initPromise.then(() => {
+            if (!this._pgReady || !this.pg.advertisement.isInterstitialSupported || typeof this.pg.advertisement.showInterstitial !== 'function') {
+              finish(); return;
+            }
+            this._pgInterstitialCb = (state) => {
+              if (state === 'opened') {
+                opened = true;
+                if (t) { clearTimeout(t); t = null; }
+                this._emitPause();
+              } else if (state === 'closed' || state === 'failed') {
+                finish();
+              }
+            };
+            try { this.pg.advertisement.showInterstitial('game_over'); } catch (_) { finish(); }
+          }).catch(finish);
         }
       } catch (_) {
         this._adBusy = false;

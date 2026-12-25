@@ -1414,7 +1414,6 @@ body.has-touch .joy-zone {
 }
 
 @media (max-width: 760px) {
-
   body.drawer-open .action-cluster,
   body.drawer-open .joy-zone,
   body.drawer-open .weapon-bar {
@@ -2443,33 +2442,78 @@ kbd {
 @media (max-width: 640px) {
   .screen-title {
     align-items: center;
-    padding: max(12px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+    padding: max(10px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
   }
 
+  .title-top {
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .title-currencies {
+    gap: 5px;
+  }
+
+  .cur-pill {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .cur-pill svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .title-top-actions {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .title-top-actions .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border-width: 1.5px;
+  }
+
+  .title-top-actions .icon-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* Shift hero + campfire UP on portrait phones so PLAY never covers the lantern boy or flames! */
   .title-bg {
     left: -4%;
+    top: -15%;
     width: 108%;
-    object-position: 47% 78%;
+    height: 115%;
+    object-position: 47% 100%;
   }
 
   .title-scrim {
-    background: linear-gradient(180deg, rgba(7, 11, 20, 0.70) 0%, rgba(7, 11, 20, 0.05) 38%, rgba(7, 11, 20, 0.05) 68%, rgba(7, 11, 20, 0.86) 100%);
+    background: linear-gradient(180deg, rgba(7, 11, 20, 0.72) 0%, rgba(7, 11, 20, 0.05) 36%, rgba(7, 11, 20, 0.05) 68%, rgba(7, 11, 20, 0.86) 100%);
   }
 
   .title-center {
-    margin-top: 1vh;
+    margin-top: 0;
     margin-bottom: auto;
     width: 100%;
   }
 
   .title-logo {
-    width: min(84vw, 310px);
-    max-height: 21vh;
+    width: min(78vw, 285px);
+    max-height: 20vh;
   }
 
   .title-bottom {
-    margin-bottom: 0;
+    margin-bottom: 4px;
     gap: 8px;
+  }
+
+  .title-hint-pill {
+    display: none;
   }
 
   .title-hero-card,
@@ -2496,90 +2540,135 @@ kbd {
     overflow-y: auto;
   }
 
-  /* Small devices: put NIGHT + SCORE box neatly BELOW HP/FIRE health bars! */
+  /* Ultra-compact mobile top HUD: leaves huge clear forest & campfire view! */
+  .hud {
+    padding: max(8px, env(safe-area-inset-top)) 8px max(10px, env(safe-area-inset-bottom)) 8px;
+  }
+
   .hud-top {
     display: grid;
     grid-template-columns: 1fr auto;
     grid-template-areas: "bars right" "night right";
     align-items: start;
-    gap: 5px 8px;
+    gap: 3px 8px;
   }
 
   .hud-bars {
     grid-area: bars;
-    width: 148px;
-    gap: 4px;
+    width: 132px;
+    gap: 3px;
   }
 
   .hud-center-stack {
     grid-area: night;
     flex-direction: row;
     align-items: center;
-    gap: 5px;
-    margin-top: 2px;
+    gap: 4px;
+    margin-top: 1px;
   }
 
   .hud-center-phase {
-    min-width: 96px;
-    padding: 3px 8px 4px;
-    border-radius: 10px;
+    min-width: 82px;
+    padding: 2px 7px 3px;
+    border-radius: 8px;
+    border-width: 1.5px;
   }
 
   .hud-night {
-    font-size: 10.5px;
+    font-size: 9.5px;
+    letter-spacing: 0.05em;
   }
 
   .hud-phase {
-    font-size: 8.5px;
+    font-size: 7.5px;
+    margin-top: 0;
+  }
+
+  .phase-track {
+    height: 2.5px;
+    margin-top: 2px;
   }
 
   .hud-score-pill {
-    height: 32px;
-    padding: 0 9px;
-    font-size: 11px;
-    border-radius: 10px;
+    height: 26px;
+    padding: 0 7px;
+    font-size: 10px;
+    border-radius: 8px;
+    border-width: 1.5px;
+    gap: 4px;
   }
 
-  .hud-right {
-    grid-area: right;
-  }
-
-  .meter-badge {
-    width: 21px;
-    height: 21px;
-    border-radius: 7px;
-  }
-
-  .meter-badge svg {
+  .hud-score-pill svg {
     width: 12px;
     height: 12px;
   }
 
+  .hud-right {
+    grid-area: right;
+    gap: 4px;
+  }
+
+  .hud-top-btns {
+    gap: 4px;
+  }
+
+  .hud-top-btns .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border-width: 1.5px;
+  }
+
+  .hud-top-btns .icon-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .meter-row {
+    gap: 4px;
+  }
+
+  .meter-badge {
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+    border-width: 1.5px;
+  }
+
+  .meter-badge svg {
+    width: 10px;
+    height: 10px;
+  }
+
   .meter {
-    height: 20px;
+    height: 17px;
+    border-radius: 7px;
+    border-width: 1.5px;
   }
 
   .meter-label {
-    padding: 0 7px;
-    font-size: 9px;
-    gap: 4px;
+    padding: 0 6px;
+    font-size: 8.5px;
+    gap: 3px;
   }
 
   .res-strip {
     flex-wrap: wrap;
-    max-width: 170px;
-    gap: 4px;
+    max-width: 150px;
+    gap: 3px;
   }
 
   .res-chip {
-    height: 25px;
-    padding: 0 7px;
-    font-size: 10.5px;
+    height: 22px;
+    padding: 0 6px;
+    font-size: 9.5px;
+    gap: 3px;
+    border-width: 1.5px;
   }
 
   .res-chip svg {
-    width: 13px;
-    height: 13px;
+    width: 11.5px;
+    height: 11.5px;
   }
 
   /* Small devices: JOYSTICK controller ON TOP, GUN PICKER boxes cleanly BELOW it! */
@@ -2590,13 +2679,13 @@ kbd {
   }
 
   .joy-zone {
-    width: 98px;
-    height: 98px;
+    width: 96px;
+    height: 96px;
   }
 
   .joy-knob {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
   }
 
   .weapon-bar {
@@ -2623,13 +2712,14 @@ kbd {
     display: none;
   }
 
-  /* Small devices: super compact tiny information quest strip (doesn't cover gameplay!) */
+  /* Small devices: super compact tiny quest/guide strip directly under NIGHT/SCORE */
   .quest-card {
-    top: 114px;
-    left: 10px;
-    width: 162px;
-    padding: 6px 8px 6px;
-    border-radius: 11px;
+    top: max(84px, calc(env(safe-area-inset-top) + 76px));
+    left: 8px;
+    width: 146px;
+    padding: 4px 7px 5px;
+    border-radius: 9px;
+    border-width: 1.5px;
   }
 
   .quest-steps,
@@ -2638,66 +2728,98 @@ kbd {
   }
 
   .quest-row {
-    gap: 6px;
+    gap: 5px;
   }
 
   .quest-icon {
-    width: 24px;
-    height: 24px;
-    border-radius: 7px;
+    width: 19px;
+    height: 19px;
+    border-radius: 5px;
+    border-width: 1px;
   }
 
   .quest-icon svg {
-    width: 14px;
-    height: 14px;
+    width: 11px;
+    height: 11px;
   }
 
   .quest-head {
-    font-size: 10px;
-    gap: 4px;
+    font-size: 9px;
+    gap: 3px;
   }
 
   .quest-track {
-    height: 4px;
-    margin-top: 4px;
+    height: 3px;
+    margin-top: 3px;
   }
 
-  .hud-combo {
-    top: 158px;
-    left: 10px;
-    font-size: 9.5px;
-    padding: 3px 9px;
-  }
-
-  .boss-bar-wrap {
-    top: 156px;
-    width: min(88vw, 310px);
-  }
-
+  /* Tiny left-aligned notification banner RIGHT BELOW the guide box! */
   .event-banner {
-    top: 186px;
+    top: max(122px, calc(env(safe-area-inset-top) + 114px));
+    left: 8px;
     right: auto;
-    left: 50%;
-    transform: translate(-50%, 0) scale(0.96);
-    font-size: 10.5px;
-    padding: 6px 12px;
-    max-width: 92vw;
+    transform: translate(-8px, 0) scale(0.95);
+    gap: 5px;
+    padding: 4px 8px 4px 5px;
+    border-radius: 7px 4px 7px 4px;
+    border-width: 1.5px;
+    font-size: 8.5px;
+    letter-spacing: 0.04em;
+    max-width: 58vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .event-banner .eb-icon {
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+
+  .event-banner .eb-icon svg {
+    width: 10px;
+    height: 10px;
   }
 
   .event-banner.show {
-    transform: translate(-50%, 0) scale(1);
+    transform: translate(0, 0) scale(1);
   }
 
   body.has-boss .event-banner {
-    top: 208px;
+    top: max(122px, calc(env(safe-area-inset-top) + 114px));
+  }
+
+  /* Combo pill sits cleanly below guide box — drops BELOW notification banner when banner is active! */
+  .hud-combo {
+    top: max(122px, calc(env(safe-area-inset-top) + 114px));
+    left: 8px;
+    font-size: 8.5px;
+    padding: 2.5px 7px;
+    transition: top 0.16s ease;
+  }
+
+  body.has-banner .hud-combo {
+    top: max(150px, calc(env(safe-area-inset-top) + 142px));
+  }
+
+  .boss-bar-wrap {
+    top: max(176px, calc(env(safe-area-inset-top) + 168px));
+    width: min(88vw, 290px);
+    padding: 5px 10px 6px;
   }
 
   .toast {
-    bottom: 186px;
-    font-size: 11px;
-    max-width: 90vw;
-    white-space: normal;
+    bottom: 176px;
+    font-size: 9px;
+    padding: 5px 11px;
+    border-width: 1.5px;
+    max-width: 84vw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     text-align: center;
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
   }
 
   .action-cluster {
@@ -2726,5 +2848,178 @@ kbd {
 
   .toggle-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ==================== SHORT PHONE LANDSCAPE (<=455px tall, e.g. Android/iOS browser sideways) ==================== */
+/* Keeps CrazyGames 840x472 desktop iframe untouched while fixing every control & box on real phones sideways! */
+@media (orientation: landscape) and (max-height: 455px) {
+  .screen-title {
+    padding: 6px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  }
+  .cur-pill { height: 22px; padding: 0 7px; font-size: 9.5px; gap: 3px; }
+  .cur-pill svg { width: 11px; height: 11px; }
+  .title-top-actions .icon-btn { width: 28px; height: 28px; border-radius: 8px; }
+  .title-top-actions .icon-btn svg { width: 15px; height: 15px; }
+  .title-logo { width: min(44vw, 220px); max-height: 36vh; }
+  .title-bottom { width: min(34vw, 210px); gap: 4px; }
+  .btn-play { padding: 7px 12px; font-size: 14px; border-radius: 10px; }
+  .title-sub-btns { gap: 4px; }
+  .title-sub-btns .gbtn { padding: 5px 3px; font-size: 8px; border-radius: 7px; gap: 2px; }
+  .title-sub-btns svg { width: 10px; height: 10px; }
+  .title-hint-pill { display: none; }
+  .title-hero-card { right: 10px; bottom: 8px; padding: 5px 10px 5px 5px; gap: 7px; border-radius: 12px; }
+  .thc-pedestal { width: 48px; height: 48px; border-radius: 9px; }
+  .thc-pedestal img { width: 46px; height: 46px; }
+  .thc-meta strong { font-size: 11.5px; }
+  .thc-cta { padding: 3px 8px; font-size: 7.5px; }
+
+  /* Ultra-compact top HUD row */
+  .hud {
+    padding: 5px max(8px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+  }
+  .hud-top { align-items: flex-start; gap: 6px; }
+  .hud-bars { width: 122px; gap: 2.5px; }
+  .meter-row { gap: 3px; }
+  .meter-badge { width: 16px; height: 16px; border-radius: 5px; border-width: 1.5px; }
+  .meter-badge svg { width: 9.5px; height: 9.5px; }
+  .meter { height: 15px; border-radius: 6px; border-width: 1.5px; }
+  .meter-label { padding: 0 5px; font-size: 7.5px; }
+
+  .hud-center-stack { gap: 4px; }
+  .hud-center-phase { min-width: 78px; padding: 2px 7px 3px; border-radius: 8px; border-width: 1.5px; }
+  .hud-night { font-size: 9px; }
+  .hud-phase { font-size: 7px; margin-top: 0; }
+  .phase-track { height: 2px; margin-top: 2px; }
+  .hud-score-pill { height: 24px; padding: 0 7px; font-size: 9.5px; border-radius: 8px; border-width: 1.5px; gap: 3px; }
+  .hud-score-pill svg { width: 11px; height: 11px; }
+
+  .hud-right { gap: 3px; }
+  .hud-top-btns { gap: 4px; }
+  .hud-top-btns .icon-btn { width: 26px; height: 26px; border-radius: 7px; border-width: 1.5px; }
+  .hud-top-btns .icon-btn svg { width: 14px; height: 14px; }
+  .res-strip { flex-wrap: nowrap; max-width: none; gap: 3px; }
+  .res-chip { height: 20px; padding: 0 5px; font-size: 8.5px; gap: 2.5px; border-width: 1.5px; }
+  .res-chip svg { width: 10.5px; height: 10.5px; }
+
+  /* Tiny left-side guide/hint box (zero overlap with joystick!) */
+  .quest-card {
+    top: 42px;
+    left: max(8px, env(safe-area-inset-left));
+    width: 142px;
+    padding: 4px 6px 4px;
+    border-radius: 8px;
+    border-width: 1.5px;
+  }
+  .quest-steps,
+  .quest-hint { display: none; }
+  .quest-row { gap: 4px; }
+  .quest-icon { width: 17px; height: 17px; border-radius: 5px; border-width: 1px; }
+  .quest-icon svg { width: 10px; height: 10px; }
+  .quest-head { font-size: 8.5px; gap: 3px; }
+  .quest-track { height: 2.5px; margin-top: 2.5px; }
+
+  /* Tiny left-aligned alert banner & combo stacked below quest card */
+  .event-banner {
+    top: 72px;
+    left: max(8px, env(safe-area-inset-left));
+    right: auto;
+    transform: translate(-8px, 0) scale(0.95);
+    padding: 3px 7px 3px 4px;
+    gap: 4px;
+    border-radius: 6px 3px 6px 3px;
+    border-width: 1.5px;
+    font-size: 7.5px;
+    max-width: 42vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .event-banner .eb-icon { width: 13px; height: 13px; border-radius: 3px; flex-shrink: 0; }
+  .event-banner .eb-icon svg { width: 9px; height: 9px; }
+  .event-banner.show { transform: translate(0, 0) scale(1); }
+  body.has-boss .event-banner { top: 72px; }
+
+  .hud-combo {
+    top: 96px;
+    left: max(8px, env(safe-area-inset-left));
+    font-size: 7.5px;
+    padding: 2px 6px;
+  }
+
+  .boss-bar-wrap { top: 38px; width: min(44vw, 240px); padding: 4px 8px 4px; border-radius: 9px; }
+  .boss-bar-head { font-size: 8px; margin-bottom: 2px; }
+  .boss-bar-track { height: 4px; }
+
+  /* Bottom-LEFT: compact touch joystick ONLY! */
+  .joy-zone { width: 72px; height: 72px; }
+  .joy-knob { width: 28px; height: 28px; }
+
+  /* Bottom-RIGHT: compact GUN PICKER row neatly ABOVE compact STOKE|HEAL|BUILD|DASH row! */
+  .weapon-bar {
+    position: fixed;
+    right: max(8px, env(safe-area-inset-right));
+    bottom: 54px;
+    left: auto;
+    z-index: 12;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 10px;
+    border-width: 1.5px;
+  }
+  .wep-btn {
+    width: 44px;
+    height: 36px;
+    border-radius: 7px;
+    padding: 3px 2px 2px;
+    gap: 1.5px;
+    font-size: 6px;
+    border-width: 1.5px;
+  }
+  .wep-img { width: 28px; height: 15px; }
+  .wep-btn .keycap { display: none; }
+
+  .action-cluster { gap: 4px; }
+  .act-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    padding-top: 2px;
+    gap: 2px;
+    font-size: 6.5px;
+    border-width: 1.5px;
+  }
+  .act-btn svg { width: 15px; height: 15px; }
+  .act-btn .keycap { display: none; }
+  .build-badge { width: 7px; height: 7px; top: 2px; right: 2px; }
+
+  .build-drawer {
+    bottom: 6px;
+    width: min(64vw, 400px);
+    padding: 6px 8px 6px;
+    border-radius: 12px;
+    max-height: 78dvh;
+    overflow-y: auto;
+  }
+  .toast {
+    bottom: 10px;
+    font-size: 8.5px;
+    padding: 4px 10px;
+    border-width: 1.5px;
+    max-width: 52vw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .modal-box {
+    max-height: 94dvh;
+    padding: 10px 14px 12px;
+    border-radius: 14px;
+    overflow-x: hidden;
+  }
+  body.drawer-open .action-cluster,
+  body.drawer-open .joy-zone,
+  body.drawer-open .weapon-bar {
+    opacity: 0.14;
+    pointer-events: none;
   }
 }

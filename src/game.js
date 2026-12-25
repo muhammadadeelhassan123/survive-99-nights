@@ -62,8 +62,13 @@
       this.coinOrbs = [];
       this.newBestNight = false;
       this.newBestScore = false;
-      this.reviveCommittedCoins = 0;
-      this.reviveCommittedGems = 0;
+      this._committedCoins = 0;
+      this._committedGems = 0;
+      this._preRunBestNight = 0;
+      this._preRunBestScore = 0;
+      this._saveDirty = false;
+      this._lastLiveSaveAt = 0;
+      this._runActive = false;
 
       this.keys = {};
       this.joyVec = { x: 0, y: 0, active: false };
@@ -130,7 +135,10 @@
         this.pointerDown = false;
         this.joyVec = { x: 0, y: 0, active: false };
       });
-      window.addEventListener('pagehide', () => Save.save());
+      window.addEventListener('pagehide', () => {
+        if (this._runActive) this.syncLiveProgress(true);
+        else Save.save();
+      });
       window.addEventListener('gesturestart', (e) => e.preventDefault());
       this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
       window.addEventListener('keydown', (e) => {
@@ -173,7 +181,10 @@
       });
       window.addEventListener('pointerup', () => { this.pointerDown = false; });
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden && this.screenState === 'playing') this.pauseGame();
+        if (document.hidden && this.screenState === 'playing') {
+          this.syncLiveProgress(true);
+          this.pauseGame();
+        }
       });
 
       SDK.onAudioChange((enabled) => Audio.setPlatformEnabled(enabled));
@@ -251,9 +262,14 @@
       this.keys = {};
       this.pointerDown = false;
       this.joyVec = { x: 0, y: 0, active: false };
-      this.reviveCommittedCoins = 0;
-      this.reviveCommittedGems = 0;
       this.syncHero();
+      this._committedCoins = 0;
+      this._committedGems = 0;
+      this._preRunBestNight = this.save.bestNight;
+      this._preRunBestScore = this.save.bestScore;
+      this._saveDirty = false;
+      this._lastLiveSaveAt = 0;
+      this._runActive = true;
       this.world = Entities.createWorld();
       this.enemies = []; this.projectiles = []; this.particles = [];
       this.drops = []; this.chests = []; this.floatingTexts = [];
@@ -374,10 +390,9 @@
         this.resources.coins += cur.rewardCoins;
         this.runStats.earnedCoins += cur.rewardCoins;
         this.spawnCoinOrb(this.player.x, this.player.y - 20, 4);
-        this.save.coins += 0; // Committed on run end; persist earned quest coins via Save.save()!
         this.save.totalCoins += cur.rewardCoins;
         this.gainScore(80, this.player.x, this.player.y - 30, '+80 SCORE');
-        Save.save();
+        this.syncLiveProgress(true);
         Audio.questDone();
         this.ui.showToast(`Quest Complete: ${cur.title} (+${cur.rewardCoins}G)`);
         this.addFloatText(this.player.x, this.player.y - 36, `+${cur.rewardCoins}G`, '#ffd166', 17);
@@ -388,8 +403,43 @@
       this.ui.showBanner(text, color, dur);
     }
 
+    syncLiveProgress(forceSave = false) {
+      if (!this._runActive && !forceSave) return;
+      let changed = false;
+      const dCoins = this.resources.coins - this._committedCoins;
+      if (dCoins !== 0) {
+        this.save.coins = Math.max(0, this.save.coins + dCoins);
+        this._committedCoins = this.resources.coins;
+        changed = true;
+      }
+      const dGems = this.resources.gems - this._committedGems;
+      if (dGems !== 0) {
+        this.save.gems = Math.max(0, this.save.gems + dGems);
+        this._committedGems = this.resources.gems;
+        changed = true;
+      }
+      if (this.night > this.save.bestNight) {
+        this.save.bestNight = this.night;
+        changed = true;
+      }
+      if (this.runStats.score > this.save.bestScore) {
+        this.save.bestScore = this.runStats.score;
+        changed = true;
+      }
+      if (changed) this._saveDirty = true;
+      const now = performance.now();
+      if (this._saveDirty && (forceSave || now - this._lastLiveSaveAt >= 600)) {
+        this._saveDirty = false;
+        this._lastLiveSaveAt = now;
+        Save.save();
+      } else if (forceSave) {
+        Save.save();
+      }
+    }
+
     pauseGame() {
       if (this.screenState !== 'playing') return;
+      this.syncLiveProgress(true);
       this.screenState = 'paused';
       this.modalType = 'pause';
       this.keys = {};
@@ -410,6 +460,10 @@
 
     returnToTitle() {
       const fromGameOver = this.screenState === 'gameover' && !this.runStats.revived;
+      if (this._runActive) {
+        this.syncLiveProgress(true);
+        this._runActive = false;
+      }
       this.screenState = 'title';
       this.modalType = null;
       Audio.setNightMode(false);
@@ -442,6 +496,7 @@
           this.renderer.render(this);
           if (now - this.lastHudSync > 70) {
             this.ui.syncHud(this);
+            this.syncLiveProgress(false);
             this.lastHudSync = now;
           }
         } else {
@@ -1743,7 +1798,7 @@
       this.fireFuel = Math.min(CONFIG.FIRE_MAX_FUEL, this.fireFuel + 15);
       this.gainScore(rare ? 180 : 90, cx, cy);
       this.spawnCoinOrb(cx, cy - 14, rare ? 6 : 4);
-      Save.save();
+      this.syncLiveProgress(true);
 
       if (!rare) {
         this.spawnShockwave(cx, cy, 85, '#ffd166');
@@ -1773,7 +1828,7 @@
         this.resources.gems += this.pendingChestReward.gems;
         this.runStats.earnedGems += this.pendingChestReward.gems;
         this.save.totalCoins += this.pendingChestReward.coins;
-        Save.save();
+        this.syncLiveProgress(true);
         Audio.gem();
       }
       this.pendingChestReward = null;
@@ -1868,21 +1923,16 @@
       Audio.setNightMode(false);
       Audio.gameOver();
 
-      this.newBestNight = this.night > this.save.bestNight;
-      this.newBestScore = this.runStats.score > this.save.bestScore;
-      this.reviveCommittedCoins = this.resources.coins;
-      this.reviveCommittedGems = this.resources.gems;
-
+      this.newBestNight = this.night > this._preRunBestNight;
+      this.newBestScore = this.runStats.score > this._preRunBestScore;
       this.save.runs += 1;
-      this.save.coins += this.resources.coins;
-      this.save.gems += this.resources.gems;
-      if (this.newBestNight) this.save.bestNight = this.night;
-      if (this.newBestScore) this.save.bestScore = this.runStats.score;
-      Save.save();
+      this.syncLiveProgress(true);
+      this._runActive = false;
       SDK.sendScore(this.runStats.score);
+      SDK.levelFailed(this.night);
       SDK.gameplayStop();
-      // Never stack a midgame ad on the same transition as the Rewarded Revive prompt!
-      if (this.runStats.revived) SDK.requestInterstitialAd(this.save.runs);
+      // Never stack a midgame ad on the same transition as the Rewarded Revive prompt on CrazyGames!
+      if (this.runStats.revived || SDK.platform === 'playgama') SDK.requestInterstitialAd(this.save.runs);
 
       this.ui.closeBuildDrawer();
       this.ui.openGameOver(reason, this);
@@ -1893,8 +1943,7 @@
       const ok = await SDK.requestRewardedAd('Re-light Fire & Revive!', 'revive-run');
       if (!ok || this.screenState !== 'gameover') return false;
       this.runStats.revived = true;
-      this.save.coins = Math.max(0, this.save.coins - this.reviveCommittedCoins);
-      this.save.gems = Math.max(0, this.save.gems - this.reviveCommittedGems);
+      this._runActive = true;
       this.save.runs = Math.max(0, this.save.runs - 1);
       Save.save();
 

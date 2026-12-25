@@ -323,6 +323,43 @@
           document.body.classList.remove('has-boss');
         }
       }
+      this.layoutMobileHud();
+    }
+
+    layoutMobileHud() {
+      const qc = this.el.questCard;
+      const bn = this.el.banner;
+      const cb = this.el.hudCombo;
+      const bb = this.el.bossBar;
+      const isShortLand = window.innerHeight <= 455 && window.innerWidth > window.innerHeight;
+      if (window.innerWidth > 640 && !isShortLand) {
+        if (qc) qc.style.top = '';
+        if (bn) bn.style.top = '';
+        if (cb) cb.style.top = '';
+        if (bb) bb.style.top = '';
+        return;
+      }
+      const anchor = isShortLand
+        ? document.querySelector('.hud-bars')
+        : document.querySelector('.hud-center-stack');
+      let y = anchor ? Math.ceil(anchor.getBoundingClientRect().bottom) + (isShortLand ? 4 : 6) : 92;
+      if (qc && !qc.classList.contains('hidden')) {
+        qc.style.top = `${y}px`;
+        y = Math.ceil(qc.getBoundingClientRect().bottom) + (isShortLand ? 3 : 5);
+      }
+      if (bn && bn.classList.contains('show') && !bn.classList.contains('hidden')) {
+        bn.style.top = `${y}px`;
+        y = Math.ceil(bn.getBoundingClientRect().bottom) + (isShortLand ? 3 : 5);
+      }
+      if (cb && !cb.classList.contains('hidden')) {
+        cb.style.top = `${y}px`;
+        y = Math.ceil(cb.getBoundingClientRect().bottom) + (isShortLand ? 3 : 5);
+      }
+      if (bb && !bb.classList.contains('hidden') && !isShortLand) {
+        bb.style.top = `${y + 2}px`;
+      } else if (bb && isShortLand) {
+        bb.style.top = '';
+      }
     }
 
     syncWeaponBar(activeId) {
@@ -352,8 +389,14 @@
       this.el.banner.style.borderColor = color;
       this.el.banner.classList.remove('hidden');
       this.el.banner.classList.add('show');
+      document.body.classList.add('has-banner');
+      this.layoutMobileHud();
       clearTimeout(this.bannerHideTimeout);
-      this.bannerHideTimeout = setTimeout(() => this.el.banner.classList.remove('show'), dur * 1000);
+      this.bannerHideTimeout = setTimeout(() => {
+        this.el.banner.classList.remove('show');
+        document.body.classList.remove('has-banner');
+        this.layoutMobileHud();
+      }, dur * 1000);
     }
 
     showToast(text) {
@@ -508,13 +551,13 @@
         <div class="loot-row">${rows}</div>
         <div class="modal-actions">
           <button class="gbtn gbtn-gold" id="chest-claim">CLAIM</button>
-          <button class="gbtn gbtn-green" id="chest-double">${SDK.hasRewardedAds ? '2X LOOT (AD)' : '2X BONUS'}</button>
+          ${SDK.hideRewarded ? '' : `<button class="gbtn gbtn-green" id="chest-double">${SDK.hasRewardedAds ? '2X LOOT (AD)' : '2X BONUS'}</button>`}
         </div>
       `);
 
       document.getElementById('chest-claim').onclick = () => this.game.claimChest(false);
       const dblChestBtn = document.getElementById('chest-double');
-      dblChestBtn.onclick = async () => {
+      if (dblChestBtn) dblChestBtn.onclick = async () => {
         dblChestBtn.disabled = true;
         const ok = await SDK.requestRewardedAd('Double Rare Chest Loot!', 'double-chest-loot');
         if (ok) this.game.claimChest(true);
@@ -778,8 +821,8 @@
         <div class="modal-actions col">
           <button class="gbtn gbtn-gold go-primary" id="go-retry">${ICONS.play}PLAY AGAIN</button>
           <div class="modal-row-split">
-            ${!game.runStats.revived ? `<button class="gbtn gbtn-green gbtn-sm" id="go-revive">${SDK.hasRewardedAds ? 'REVIVE (AD)' : 'FREE REVIVE'}</button>` : `<button class="gbtn gbtn-dark gbtn-sm" disabled>REVIVED</button>`}
-            ${dblAmt > 0 && !game.runStats.doubled ? `<button class="gbtn gbtn-dark gbtn-sm" id="go-double">${SDK.hasRewardedAds ? `2X (+${dblAmt}G · AD)` : `2X (+${dblAmt}G)`}</button>` : `<button class="gbtn gbtn-dark gbtn-sm" disabled>2X CLAIMED</button>`}
+            ${!game.runStats.revived ? (SDK.hideRewarded ? '' : `<button class="gbtn gbtn-green gbtn-sm" id="go-revive">${SDK.hasRewardedAds ? 'REVIVE (AD)' : 'FREE REVIVE'}</button>`) : `<button class="gbtn gbtn-dark gbtn-sm" disabled>REVIVED</button>`}
+            ${dblAmt > 0 && !game.runStats.doubled ? (SDK.hideRewarded ? '' : `<button class="gbtn gbtn-dark gbtn-sm" id="go-double">${SDK.hasRewardedAds ? `2X (+${dblAmt}G · AD)` : `2X (+${dblAmt}G)`}</button>`) : `<button class="gbtn gbtn-dark gbtn-sm" disabled>2X CLAIMED</button>`}
           </div>
           <div class="modal-row-split">
             <button class="gbtn gbtn-dark" id="go-shop">${ICONS.shop}UPGRADES</button>

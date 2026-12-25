@@ -38,7 +38,22 @@
   }
 
   async function boot() {
-    const { Save, SDK, UI, Game, Sprites } = window.LC;
+    const { Save, SDK, UI, Game, Sprites, Audio } = window.LC;
+    // Unlock ambient forest music on the very first tap/click/key anywhere (including the Title Screen!)
+    const unlockOnce = () => {
+      Audio.unlock();
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('touchstart', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('touchstart', unlockOnce, { passive: true });
+    window.addEventListener('keydown', unlockOnce, { passive: true });
+    // Playgama Bridge v2 strictly requires initialization BEFORE loading assets/save or drawing.
+    if (SDK.platform === 'playgama') {
+      await SDK.initPromise;
+      SDK.reportLoadingProgress(0);
+    }
     seedTitleEmbers();
     const playBtn = document.getElementById('btn-play');
     if (playBtn) { playBtn.disabled = true; playBtn.textContent = 'LOADING...'; }
@@ -48,11 +63,13 @@
 
     await Promise.all([
       Sprites.loadAll((pct) => {
+        SDK.reportLoadingProgress(pct);
         if (playBtn && pct < 1) playBtn.textContent = `LOADING ${Math.round(pct * 100)}%`;
       }),
       Save.load()
     ]);
 
+    SDK.reportLoadingProgress(1);
     SDK.loadingStop();
     if (playBtn) { playBtn.disabled = false; playBtn.textContent = 'PLAY'; }
 
