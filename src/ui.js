@@ -87,6 +87,11 @@
         hudCoins: document.getElementById('hud-coins'),
         hudGems: document.getElementById('hud-gems'),
         hudCombo: document.getElementById('hud-combo'),
+        hudComboText: document.getElementById('hud-combo-text'),
+        hudComboFill: document.getElementById('hud-combo-fill'),
+        titleHeroProg: document.getElementById('title-hero-prog'),
+        titleHeroProgFill: document.getElementById('title-hero-prog-fill'),
+        titleHeroProgLbl: document.getElementById('title-hero-prog-lbl'),
         questCard: document.getElementById('quest-card'),
         questIcon: document.getElementById('quest-icon'),
         questTitle: document.getElementById('quest-title'),
@@ -250,6 +255,19 @@
       if (this.el.titleHeroImg) this.el.titleHeroImg.src = Sprites.path(`hero_${hero.id}`);
       if (this.el.titleHeroName) this.el.titleHeroName.textContent = hero.name;
       if (this.el.titleHeroRole) this.el.titleHeroRole.textContent = `${hero.role} · ${hero.weapon}`;
+      // Next-hero unlock progress bar right on Home hero card!
+      if (this.el.titleHeroProg && this.el.titleHeroProgFill && this.el.titleHeroProgLbl) {
+        const nextHero = CONFIG.HEROES.find((h) => !Save.data.unlockedHeroes.includes(h.id));
+        this.el.titleHeroProg.classList.remove('hidden');
+        if (nextHero) {
+          const pct = Math.max(0, Math.min(100, Math.round((Save.data.coins / Math.max(1, nextHero.costCoins)) * 100)));
+          this.el.titleHeroProgFill.style.width = `${pct}%`;
+          this.el.titleHeroProgLbl.textContent = `Next: ${nextHero.name.split(' ')[0]} · ${Save.data.coins}/${nextHero.costCoins}G`;
+        } else {
+          this.el.titleHeroProgFill.style.width = '100%';
+          this.el.titleHeroProgLbl.textContent = 'All 5 Heroes Unlocked!';
+        }
+      }
     }
 
     syncHud(game) {
@@ -275,10 +293,13 @@
       this.el.hudHpFill.style.width = `${hpPct}%`;
       this.el.hudHpText.textContent = `${Math.ceil(game.player.hp)}/${game.player.maxHp}`;
 
-      const firePct = Math.max(0, Math.min(100, (game.fireFuel / CONFIG.FIRE_MAX_FUEL) * 100));
+      const maxF = game.maxFireFuel || CONFIG.FIRE_MAX_FUEL;
+      const firePct = Math.max(0, Math.min(100, (game.fireFuel / maxF) * 100));
+      const warmOn = firePct >= 70;
       this.el.hudFireFill.style.width = `${firePct}%`;
-      this.el.hudFireText.textContent = `${Math.ceil(game.fireFuel)}%`;
-      this.el.hudFireFill.classList.toggle('low', game.fireFuel < 26);
+      this.el.hudFireText.textContent = warmOn ? `${Math.ceil(firePct)}% · +SPD` : `${Math.ceil(firePct)}%`;
+      this.el.hudFireFill.classList.toggle('low', firePct < 26);
+      this.el.hudFireFill.classList.toggle('warm', warmOn);
 
       this.el.hudWood.textContent = game.resources.wood;
       this.el.hudStone.textContent = game.resources.stone;
@@ -287,12 +308,18 @@
       this.el.hudGems.textContent = game.resources.gems;
 
       if (game.feverTimer > 0) {
-        this.el.hudCombo.textContent = `2X FIRE x${Math.max(12, game.runStats.combo)}!`;
+        if (this.el.hudComboText) this.el.hudComboText.textContent = `2X FIRE x${Math.max(12, game.runStats.combo)}!`;
+        if (this.el.hudComboFill) this.el.hudComboFill.style.width = `${Math.max(0, Math.min(100, (game.feverTimer / 5.0) * 100))}%`;
+        this.el.hudCombo.classList.add('fever');
         this.el.hudCombo.classList.remove('hidden');
-      } else if (game.runStats.combo >= 3) {
-        this.el.hudCombo.textContent = `x${game.runStats.combo} COMBO`;
+      } else if (game.runStats.combo >= 2) {
+        const mod = game.runStats.combo % 12;
+        if (this.el.hudComboText) this.el.hudComboText.textContent = `x${game.runStats.combo} COMBO (${mod}/12)`;
+        if (this.el.hudComboFill) this.el.hudComboFill.style.width = `${Math.max(8, (mod / 12) * 100)}%`;
+        this.el.hudCombo.classList.remove('fever');
         this.el.hudCombo.classList.remove('hidden');
       } else {
+        this.el.hudCombo.classList.remove('fever');
         this.el.hudCombo.classList.add('hidden');
       }
 
@@ -347,7 +374,8 @@
       this.el.btnBerry.classList.toggle('ready', game.resources.berries > 0 && game.player.hp < game.player.maxHp);
       this.el.buildBtn.classList.toggle('ready', Boolean(game.nearestPad) || canBuildAny);
       if (this.el.buildBadge) this.el.buildBadge.classList.toggle('hidden', !canBuildAny);
-      const dashPct = Math.max(0, Math.min(100, (game.player.dashCd / (1.65 * game.runMods.dashCdMult)) * 100));
+      const warmDash = game.isWarmthActive ? (game.isWarmthActive() ? 0.80 : 1) : 1;
+      const dashPct = Math.max(0, Math.min(100, (game.player.dashCd / (1.65 * game.runMods.dashCdMult * warmDash)) * 100));
       this.el.btnDashCd.style.height = `${dashPct}%`;
 
       if (this.el.bossBar) {
@@ -454,14 +482,15 @@
       if (pad.building) {
         const b = pad.building;
         const def = CONFIG.BUILD_TYPES.find((x) => x.id === b.type);
-        const canUpg = b.level < 3;
+        const maxLv = def.maxLevel || 10;
+        const canUpg = b.level < maxLv;
         const upgCost = g.getBuildCost(b.type, b.level);
         const canAfford = canUpg && g.canAffordBuild(b.type, b.level);
         const needsRepair = b.hp < b.maxHp;
 
         d.innerHTML = `
           <div class="build-head">
-            <span class="bh-left"><img class="bh-thumb" src="${Sprites.path(def.sprite)}" alt="" /> ${def.name} · LV ${b.level}</span>
+            <span class="bh-left"><img class="bh-thumb" src="${Sprites.path(def.sprite)}" alt="" /> ${def.name} · LV ${b.level}/${maxLv}</span>
             <button class="build-close" id="bd-close" aria-label="Close">${ICONS.close}</button>
           </div>
           <div class="build-role-line">HP ${Math.ceil(b.hp)}/${b.maxHp} · ${def.desc}</div>
@@ -891,10 +920,21 @@
         this.showToast(`${label}: +${coins}G +${gems} Gem added to Bank!`);
       };
 
+      const streakDay = Math.max(1, Save.data.streak || 1);
+      const dispDay = ((streakDay - 1) % 7) + 1;
+      const streakStrip = Array.from({ length: 7 }, (_, i) => {
+        const dNum = i + 1;
+        const done = dNum < dispDay || (dNum === dispDay && !canDaily);
+        const cur = dNum === dispDay && canDaily;
+        const rew = dNum === 7 ? '150G+' : `${Math.min(150, 100 + i * 15)}G`;
+        return `<span class="sday ${done ? 'done' : (cur ? 'cur' : '')} ${dNum === 7 ? 'jackpot' : ''}"><b>D${dNum}</b><small>${done ? '✓' : rew}</small></span>`;
+      }).join('');
+
       const bodyHtml = canDaily ? `
         <div class="go-crest">${ICONS.gift}</div>
         <h2 class="modal-title">DAILY BONUS!</h2>
-        <p class="modal-sub">Day ${Save.data.streak || 1} gift — saved to your Home Bank (Upgrades &amp; Heroes)!</p>
+        <div class="streak-strip">${streakStrip}</div>
+        <p class="modal-sub">Day ${streakDay} gift — saved to your Home Bank (Upgrades &amp; Heroes)!</p>
         <div class="loot-row">
           <span class="loot-pill gold">${ICONS.coin}+${dailyCoins} Coins</span>
           <span class="loot-pill gem">${ICONS.gem}+${dailyGems} Gem${dailyGems > 1 ? 's' : ''}</span>
@@ -906,6 +946,7 @@
       ` : `
         <div class="go-crest">${ICONS.gift}</div>
         <h2 class="modal-title">EXTRA BONUS!</h2>
+        <div class="streak-strip">${streakStrip}</div>
         <p class="modal-sub">Watch an ad for extra Home Bank coins &amp; gem (${leftToday}/5 left today).</p>
         <div class="loot-row">
           <span class="loot-pill gold">${ICONS.coin}+60 Coins</span>
@@ -950,6 +991,15 @@
             : ''));
       const dblAmt = Math.max(game.resources.coins, game.runStats.earnedCoins);
       const isOut = this.lastGameOverReason.includes('FIRE');
+      // One-tap affordable Meta Upgrade shortcut right on Game Over for instant progression!
+      const quickUpg = CONFIG.META_UPGRADES.map((u) => {
+        const lvl = Save.data.upgrades[u.id] || 0;
+        const cost = Save.getUpgradeCost(u.id);
+        return lvl < u.max && Save.data.coins >= cost ? { u, cost } : null;
+      }).filter(Boolean).sort((a, b) => a.cost - b.cost)[0] || null;
+      const quickUpgHtml = quickUpg
+        ? `<button class="gbtn gbtn-green gbtn-sm quick-upg-btn" id="go-quick-upg">${ICONS[quickUpg.u.icon] || ICONS.spark}UPGRADE: ${quickUpg.u.name.toUpperCase()} (${quickUpg.cost}G)</button>`
+        : '';
 
       this.openModal(`
         <div class="modal-rivets"></div>
@@ -968,6 +1018,7 @@
           <span class="loot-pill">${ICONS.chest}Chests: ${game.runStats.chests}</span>
         </div>
         <div class="modal-actions col">
+          ${quickUpgHtml}
           <button class="gbtn gbtn-gold go-primary" id="go-retry">${ICONS.play}PLAY AGAIN</button>
           <div class="modal-row-split">
             ${!game.runStats.revived ? (SDK.hideRewarded ? '' : `<button class="gbtn gbtn-green gbtn-sm" id="go-revive">${SDK.hasRewardedAds ? 'REVIVE (AD)' : 'FREE REVIVE'}</button>`) : `<button class="gbtn gbtn-dark gbtn-sm" disabled>REVIVED</button>`}
@@ -992,9 +1043,37 @@
         const ok = await game.doubleEndCoins();
         if (!ok && dbl.isConnected) dbl.disabled = false;
       };
+      const qu = document.getElementById('go-quick-upg');
+      if (qu && quickUpg) qu.onclick = () => {
+        if (Save.buyUpgrade(quickUpg.u.id)) {
+          Audio.upgrade();
+          this.showToast(`Upgraded ${quickUpg.u.name}!`);
+          this.openGameOver(this.lastGameOverReason, game);
+        }
+      };
       document.getElementById('go-retry').onclick = () => game.startNewRun();
       document.getElementById('go-shop').onclick = () => this.openShop('upgrades', 'gameover');
       document.getElementById('go-home').onclick = () => game.returnToTitle();
+    }
+
+    openVictoryModal(game) {
+      this.openModal(`
+        <div class="modal-rivets"></div>
+        <div class="go-crest">${ICONS.crown}</div>
+        <div class="new-best-pill">${ICONS.trophy} LEGEND OF THE FOREST!</div>
+        <h2 class="modal-title go-title">99 NIGHTS SURVIVED!</h2>
+        <p class="modal-sub">You beat all 99 nights! Bonus reward added to your Home Bank.</p>
+        <div class="loot-row">
+          <span class="loot-pill gold">${ICONS.coin}+250 Coins</span>
+          <span class="loot-pill gem">${ICONS.gem}+10 Gems</span>
+        </div>
+        <div class="modal-actions col">
+          <button class="gbtn gbtn-gold go-primary" id="vic-endless">${ICONS.play}KEEP PLAYING (NIGHT 100+)</button>
+          <button class="gbtn gbtn-dark" id="vic-home">TITLE SCREEN</button>
+        </div>
+      `);
+      document.getElementById('vic-endless').onclick = () => game.continueAfter99();
+      document.getElementById('vic-home').onclick = () => game.returnToTitle();
     }
 
     updateGameOverDouble(totalCoins) {

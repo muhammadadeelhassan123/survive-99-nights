@@ -1133,17 +1133,117 @@ button.cur-pill:active {
   top: 205px;
   left: 12px;
   z-index: 12;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #ea580c, #fde047);
-  border: 1.5px solid #fff3bf;
-  color: #261203;
-  font-size: 12px;
+  padding: 5px 11px 6px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(64, 34, 14, 0.94), rgba(32, 16, 8, 0.96));
+  border: 1.5px solid #f59e0b;
+  color: #fde68a;
+  font-size: 11px;
   font-weight: 900;
-  letter-spacing: 0.08em;
-  box-shadow: 0 4px 16px rgba(255, 159, 28, 0.5);
+  letter-spacing: 0.06em;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 116px;
+  box-shadow: 0 4px 16px rgba(255, 159, 28, 0.35);
   pointer-events: none;
 }
+
+.hud-combo.fever {
+  background: linear-gradient(90deg, #ea580c, #f59e0b);
+  border-color: #fef08a;
+  color: #261203;
+  box-shadow: 0 4px 20px rgba(255, 140, 0, 0.65);
+}
+
+.combo-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.combo-track i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f97316, #fde047);
+  transition: width 0.08s linear;
+}
+
+.hud-combo.fever .combo-track i {
+  background: linear-gradient(90deg, #fef08a, #ffffff);
+}
+
+.meter-fill.fire.warm {
+  background: linear-gradient(90deg, #f97316, #facc15, #fef08a);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.65);
+}
+
+.thc-prog {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.thc-prog-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  border: 1px solid rgba(255, 209, 102, 0.28);
+}
+
+.thc-prog-track i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+}
+
+.thc-prog small {
+  font-size: 9px;
+  font-weight: 800;
+  color: #fde68a;
+  letter-spacing: 0.02em;
+}
+
+.streak-strip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+
+.sday {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 2px;
+  border-radius: 8px;
+  background: rgba(20, 14, 10, 0.72);
+  border: 1.5px solid #5c3c24;
+  color: #cbbba8;
+  font-size: 8.5px;
+}
+
+.sday b { font-size: 9px; }
+.sday small { font-size: 7.5px; font-weight: 800; }
+.sday.done { background: rgba(22, 101, 52, 0.48); border-color: #4ade80; color: #bbf7d0; }
+.sday.cur { background: linear-gradient(180deg, #92400e, #451a03); border-color: #fde047; color: #fef08a; box-shadow: 0 0 10px rgba(250, 204, 21, 0.45); }
+.sday.jackpot:not(.done) { border-color: #fb923c; color: #fed7aa; }
+
+.quick-upg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.quick-upg-btn svg { width: 15px; height: 15px; }
 
 .boss-bar-wrap {
   position: fixed;

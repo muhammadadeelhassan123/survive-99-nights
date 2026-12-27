@@ -242,140 +242,143 @@
   }
 
   function createEnemy(type, x, y, night, eventMult, defScale = null) {
-    const scale = 1 + (night - 1) * 0.28 + Math.max(0, night - 3) * 0.08;
+    // Smooth Night 1 -> 99 S-curve: approachable early, fair steady climb to Night 99 (never sudden wall!)
+    const n = Math.max(1, night);
+    const scale = 1 + Math.min(n - 1, 10) * 0.20 + Math.max(0, n - 11) * 0.13;
+    const dmgScale = 1 + Math.min(n - 1, 12) * 0.09 + Math.max(0, n - 13) * 0.05;
     const speedM = (eventMult.speedMult || 1) * (defScale ? defScale.speedMult : 1);
     const hpM = (eventMult.hpMult || 1) * (defScale ? defScale.hpMult : 1);
 
     if (type === 'boss') {
-      const maxHp = Math.round((1250 + (night - 5) * 260) * Math.max(1, hpM));
+      const maxHp = Math.round((950 + Math.max(0, n - 5) * 145) * Math.max(1, hpM));
       return {
         id: Math.random().toString(36).slice(2),
         type: 'boss',
-        name: night >= 10 ? 'ELDER HOLLOW KING' : 'ELDER HOLLOW',
+        name: n >= 99 ? 'SHADOW EMPEROR' : (n >= 10 ? 'ELDER HOLLOW KING' : 'ELDER HOLLOW'),
         x, y, r: 44, hp: maxHp, maxHp,
-        speed: 66 * speedM, dmg: 26 + night * 1.8, structDmg: 48 + night * 4, fireDmg: 12,
-        coins: 55 + night * 6, gems: 2, score: 650,
-        hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 1.0, slamCd: 4.2, slamTelegraph: 0, summonCd: 6.5,
-        eyeColor: night >= 10 ? '#38bdf8' : '#ff7b00', phase: Math.random() * Math.PI * 2, isBig: true, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
+        speed: Math.min(92, (64 + Math.min(n, 30) * 0.45) * speedM), dmg: Math.round(20 * dmgScale), structDmg: Math.round(38 * dmgScale), fireDmg: Math.min(18, 9 + n * 0.08),
+        coins: 55 + n * 4, gems: n >= 99 ? 5 : 2, score: 650,
+        hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 1.05, slamCd: 4.4, slamTelegraph: 0, summonCd: 7.2,
+        eyeColor: n >= 10 ? '#38bdf8' : '#ff7b00', phase: Math.random() * Math.PI * 2, isBig: true, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
       };
     }
     if (type === 'siege') {
-      const maxHp = Math.round(210 * scale * hpM);
+      const maxHp = Math.round(185 * scale * hpM);
       return {
         id: Math.random().toString(36).slice(2),
         type: 'siege', x, y, r: 30, hp: maxHp, maxHp,
-        speed: 66 * speedM, dmg: 18 + night * 1.4, structDmg: 46 + night * 4, fireDmg: 9,
+        speed: 66 * speedM, dmg: Math.round(16 * dmgScale), structDmg: Math.round(34 * dmgScale), fireDmg: 8,
         coins: 11, gems: 0, score: 90,
         hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 1.05,
         eyeColor: '#ff9f1c', phase: Math.random() * Math.PI * 2, isBig: true, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
       };
     }
     if (type === 'brute') {
-      const maxHp = Math.round(145 * scale * hpM);
+      const maxHp = Math.round(125 * scale * hpM);
       return {
         id: Math.random().toString(36).slice(2),
         type, x, y, r: 24, hp: maxHp, maxHp,
-        speed: 70 * speedM, dmg: 18 + night * 1.3, structDmg: 28 + night * 2.5, fireDmg: 6.5,
+        speed: 70 * speedM, dmg: Math.round(15 * dmgScale), structDmg: Math.round(24 * dmgScale), fireDmg: 6,
         coins: 8, gems: 0, score: 60,
         hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 0.95,
         eyeColor: '#ff3b30', phase: Math.random() * Math.PI * 2, isBig: true, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
       };
     }
     if (type === 'spitter') {
-      const maxHp = Math.round(68 * scale * hpM);
+      const maxHp = Math.round(62 * scale * hpM);
       return {
         id: Math.random().toString(36).slice(2),
         type, x, y, r: 18, hp: maxHp, maxHp,
-        speed: 82 * speedM, dmg: 12 + night * 0.9, structDmg: 14, fireDmg: 2.5,
+        speed: 82 * speedM, dmg: Math.round(11 * dmgScale), structDmg: 14, fireDmg: 2.5,
         coins: 6, gems: 0, score: 48,
         hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 1.4, shootCd: 2.1,
         eyeColor: '#66ff99', phase: Math.random() * Math.PI * 2, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
       };
     }
     if (type === 'thief') {
-      const maxHp = Math.round(58 * scale * hpM);
+      const maxHp = Math.round(54 * scale * hpM);
       return {
         id: Math.random().toString(36).slice(2),
         type, x, y, r: 17, hp: maxHp, maxHp,
-        speed: 136 * speedM, dmg: 10 + night * 0.7, structDmg: 12, fireDmg: 4,
+        speed: 132 * speedM, dmg: Math.round(9 * dmgScale), structDmg: 12, fireDmg: 4,
         coins: 12, gems: Math.random() < 0.1 ? 1 : 0, score: 65,
         hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 0.65,
         eyeColor: '#ffd166', phase: Math.random() * Math.PI * 2, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
       };
     }
     if (type === 'phantom') {
-      const maxHp = Math.round(78 * scale * hpM);
+      const maxHp = Math.round(70 * scale * hpM);
       return {
         id: Math.random().toString(36).slice(2),
         type, x, y, r: 19, hp: maxHp, maxHp,
-        speed: 102 * speedM, dmg: 14 + night * 1.0, structDmg: 18, fireDmg: 3.5,
+        speed: 100 * speedM, dmg: Math.round(12 * dmgScale), structDmg: 16, fireDmg: 3.5,
         coins: 8, gems: 0, score: 56,
         hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 0.85, blinkCd: 3.4,
         eyeColor: '#e0aaff', phase: Math.random() * Math.PI * 2, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
       };
     }
     if (type === 'bone_archer') {
-      const maxHp = Math.round(62 * scale * hpM);
+      const maxHp = Math.round(58 * scale * hpM);
       return {
         id: Math.random().toString(36).slice(2),
         type: 'bone_archer', x, y, r: 17, hp: maxHp, maxHp,
-        speed: 86 * speedM, dmg: 13 + night * 1.0, structDmg: 14, fireDmg: 2.5,
+        speed: 85 * speedM, dmg: Math.round(11 * dmgScale), structDmg: 13, fireDmg: 2.5,
         coins: 7, gems: 0, score: 54,
-        hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 1.4, shootCd: 2.0,
+        hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 1.45, shootCd: 2.1,
         eyeColor: '#fde047', phase: Math.random() * Math.PI * 2, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
       };
     }
     if (type === 'wolf') {
-      const maxHp = Math.round(48 * scale * hpM);
+      const maxHp = Math.round(45 * scale * hpM);
       return {
         id: Math.random().toString(36).slice(2),
         type: 'wolf', x, y, r: 17, hp: maxHp, maxHp,
-        speed: 145 * speedM, dmg: 12 + night * 0.9, structDmg: 14, fireDmg: 4.0,
+        speed: 140 * speedM, dmg: Math.round(10 * dmgScale), structDmg: 12, fireDmg: 3.5,
         coins: 6, gems: 0, score: 45,
-        hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 0.62,
+        hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 0.65,
         eyeColor: '#fb923c', phase: Math.random() * Math.PI * 2, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
       };
     }
     if (type === 'bomber') {
-      const maxHp = Math.round(52 * scale * hpM);
+      const maxHp = Math.round(48 * scale * hpM);
       return {
         id: Math.random().toString(36).slice(2),
         type: 'bomber', x, y, r: 18, hp: maxHp, maxHp,
-        speed: 112 * speedM, dmg: 26 + night * 1.5, structDmg: 65 + night * 5, fireDmg: 11,
+        speed: 108 * speedM, dmg: Math.round(22 * dmgScale), structDmg: Math.round(48 * dmgScale), fireDmg: 9,
         coins: 9, gems: 0, score: 72,
-        hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 0.7,
+        hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 0.72,
         eyeColor: '#facc15', phase: Math.random() * Math.PI * 2, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
       };
     }
     if (type === 'golem') {
-      const maxHp = Math.round(235 * scale * hpM);
+      const maxHp = Math.round(205 * scale * hpM);
       return {
         id: Math.random().toString(36).slice(2),
         type: 'golem', x, y, r: 28, hp: maxHp, maxHp,
-        speed: 58 * speedM, dmg: 20 + night * 1.5, structDmg: 36 + night * 3, fireDmg: 8,
-        coins: 14, gems: 0, score: 110, arrowResist: 0.55, chillOnHit: true,
+        speed: 58 * speedM, dmg: Math.round(17 * dmgScale), structDmg: Math.round(28 * dmgScale), fireDmg: 7,
+        coins: 14, gems: 0, score: 110, arrowResist: 0.45, chillOnHit: true,
         hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 1.15,
         eyeColor: '#38bdf8', phase: Math.random() * Math.PI * 2, isBig: true, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
       };
     }
     if (type === 'shaman') {
-      const maxHp = Math.round(92 * scale * hpM);
+      const maxHp = Math.round(84 * scale * hpM);
       return {
         id: Math.random().toString(36).slice(2),
         type: 'shaman', x, y, r: 19, hp: maxHp, maxHp,
-        speed: 74 * speedM, dmg: 12 + night * 0.9, structDmg: 14, fireDmg: 3,
+        speed: 74 * speedM, dmg: Math.round(11 * dmgScale), structDmg: 13, fireDmg: 3,
         coins: 13, gems: Math.random() < 0.14 ? 1 : 0, score: 95,
-        hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 1.2, healCd: 3.6,
+        hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 1.25, healCd: 4.0,
         eyeColor: '#34d399', phase: Math.random() * Math.PI * 2, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
       };
     }
-    const maxHp = Math.round(55 * scale * hpM);
+    const maxHp = Math.round(52 * scale * hpM);
     return {
       id: Math.random().toString(36).slice(2),
       type: 'stalker', x, y, r: 18, hp: maxHp, maxHp,
-      speed: 99 * speedM, dmg: 10 + night * 0.8, structDmg: 15, fireDmg: 3,
+      speed: 98 * speedM, dmg: Math.round(9 * dmgScale), structDmg: 14, fireDmg: 3,
       coins: 4, gems: 0, score: 30,
-      hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 0.75,
+      hitFlash: 0, burnTimer: 0, slowTimer: 0, attackCd: 0.78,
       eyeColor: '#ff4d6d', phase: Math.random() * Math.PI * 2, facing: -1, walkPhase: 0, attackTimer: 0, stepAcc: 0
     };
   }

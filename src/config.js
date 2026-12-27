@@ -117,7 +117,7 @@
         role: 'HP 320 · Block',
         sprite: 'wall',
         wood: 5, stone: 2, coins: 0,
-        color: '#b07d4a', maxLevel: 3, baseHp: 320,
+        color: '#b07d4a', maxLevel: 10, baseHp: 320,
         desc: 'Stops monsters & hurts them back'
       },
       {
@@ -127,7 +127,7 @@
         role: 'HP 160 · Arrows',
         sprite: 'turret',
         wood: 6, stone: 4, coins: 12,
-        color: '#f4a261', maxLevel: 3, baseHp: 160,
+        color: '#f4a261', maxLevel: 10, baseHp: 160,
         desc: 'Shoots arrows; fire arrows at LV 3'
       },
       {
@@ -137,7 +137,7 @@
         role: 'HP 150 · Bombs',
         sprite: 'mortar',
         wood: 7, stone: 6, coins: 22,
-        color: '#ff5d3d', maxLevel: 3, baseHp: 150,
+        color: '#ff5d3d', maxLevel: 10, baseHp: 150,
         desc: 'Fires bombs that hit groups of monsters'
       },
       {
@@ -147,7 +147,7 @@
         role: 'HP 150 · Light',
         sprite: 'brazier',
         wood: 5, stone: 3, coins: 8,
-        color: '#ffbf3f', maxLevel: 3, baseHp: 150,
+        color: '#ffbf3f', maxLevel: 10, baseHp: 150,
         desc: 'Big safe light & burns nearby monsters'
       },
       {
@@ -157,7 +157,7 @@
         role: 'HP 180 · Slow',
         sprite: 'trap',
         wood: 4, stone: 2, coins: 6,
-        color: '#c9d6df', maxLevel: 3, baseHp: 180,
+        color: '#c9d6df', maxLevel: 10, baseHp: 180,
         desc: 'Slows & hurts monsters walking over'
       },
       {
@@ -167,7 +167,7 @@
         role: 'HP 130 · Heal',
         sprite: 'garden',
         wood: 4, stone: 2, coins: 10,
-        color: '#ff4d6d', maxLevel: 3, baseHp: 130,
+        color: '#ff4d6d', maxLevel: 10, baseHp: 130,
         desc: 'Grows free berries every morning'
       },
       {
@@ -177,7 +177,7 @@
         role: 'HP 140 · Gold',
         sprite: 'shrine',
         wood: 5, stone: 4, coins: 18,
-        color: '#ffd166', maxLevel: 3, baseHp: 140,
+        color: '#ffd166', maxLevel: 10, baseHp: 140,
         desc: 'Gives bonus coins every morning'
       }
     ],

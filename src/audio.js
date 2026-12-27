@@ -198,6 +198,7 @@
     bossRoar() { this.tone('sawtooth', 120, 48, 0.75, 0.26); this.tone('square', 92, 42, 0.68, 0.14, 0.04); this.noise(240, 1.0, 0.65, 0.26, 'lowpass'); }
     bossVictory() { [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => { this.tone('triangle', f, f * 1.01, 0.45, 0.2, i * 0.09); }); }
     questDone() { [587.33, 739.99, 880].forEach((f, i) => this.tone('triangle', f, f * 1.01, 0.25, 0.18, i * 0.06)); }
+    feverStart() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone('sawtooth', f, f * 1.03, 0.18, 0.10, i * 0.04)); this.tone('sine', 1046.5, 1318.5, 0.34, 0.14, 0.12); }
     dawnChime() { [392, 493.88, 587.33, 783.99].forEach((f, i) => { this.tone('triangle', f, f * 1.01, 0.55, 0.16, i * 0.09); this.tone('sine', f * 2, f * 2, 0.4, 0.06, i * 0.09); }); }
     chestOpen() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone('triangle', f, f * 1.02, 0.34, 0.2, i * 0.065)); this.noise(2200, 2.5, 0.18, 0.09, 'highpass', 0.18); }
     gameOver() { [293.66, 261.63, 220, 164.81].forEach((f, i) => this.tone('triangle', f, f * 0.95, 0.42, 0.2, i * 0.18)); }

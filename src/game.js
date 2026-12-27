@@ -31,7 +31,14 @@
       this.ringFireballs = [];
 
       this.player = this.makeInitialPlayer();
-      this.fireFuel = CONFIG.FIRE_MAX_FUEL;
+      this.maxFireFuel = CONFIG.FIRE_MAX_FUEL;
+      this.fireFuel = this.maxFireFuel;
+      this.buildingHpScale = 1;
+      this.heroHasteBonus = 1;
+      this.turretSpeedScale = 1;
+      this.seenEnemies = {};
+      this.victory99Shown = false;
+      this.lastCountdownSec = 0;
       this.night = 1;
       this.heroLevel = 1;
       this.phase = 'day';
@@ -308,7 +315,14 @@
       this.runMods.coinMult = 1 + magLvl * 0.08;
       this.runMods.lanternBonus = magLvl * 6;
 
-      this.fireFuel = CONFIG.FIRE_MAX_FUEL;
+      this.maxFireFuel = CONFIG.FIRE_MAX_FUEL;
+      this.fireFuel = this.maxFireFuel;
+      this.buildingHpScale = 1;
+      this.heroHasteBonus = 1;
+      this.turretSpeedScale = 1;
+      this.seenEnemies = {};
+      this.victory99Shown = false;
+      this.lastCountdownSec = 0;
       this.night = 1;
       this.heroLevel = 1;
       this.phase = 'day';
@@ -450,20 +464,32 @@
       for (const pad of this.world.pads) {
         const b = pad.building;
         if (!b) continue;
-        if (b.type === 'turret') power += 1 + (b.level - 1) * 0.45;
-        else if (b.type === 'mortar') power += 1.15 + (b.level - 1) * 0.5;
+        if (b.type === 'turret') power += 0.9 + (b.level - 1) * 0.16;
+        else if (b.type === 'mortar') power += 1.1 + (b.level - 1) * 0.20;
       }
       const extra = Math.max(0, power - 1);
+      // Scales enemy toughness smoothly when player stacks many towers/cannons so hero combat stays engaging!
       return {
         power,
-        hpMult: 1 + Math.min(1.15, extra * 0.14),
-        speedMult: 1 + Math.min(0.28, extra * 0.045)
+        hpMult: 1 + Math.min(1.85, extra * 0.22),
+        speedMult: 1 + Math.min(0.28, extra * 0.04)
       };
+    }
+
+    isWarmthActive() {
+      const maxF = this.maxFireFuel || CONFIG.FIRE_MAX_FUEL;
+      return (this.fireFuel / maxF) >= 0.70;
     }
 
     applyNightProgression() {
       const prevScale = this.mapScale || 1;
-      this.mapScale = Math.min(1.48, Number((1 + Math.max(0, this.night - 1) * 0.06).toFixed(3)));
+      const n = Math.max(1, this.night);
+      this.maxFireFuel = Math.min(220, CONFIG.FIRE_MAX_FUEL + (n - 1) * 8);
+      this.buildingHpScale = Math.min(5.0, Number((1 + (n - 1) * 0.08).toFixed(3)));
+      this.heroHasteBonus = Math.min(1.50, Number((1 + (n - 1) * 0.035).toFixed(3)));
+      this.turretSpeedScale = Math.min(1.85, Number((1 + (n - 1) * 0.04).toFixed(3)));
+
+      this.mapScale = Math.min(1.48, Number((1 + Math.max(0, n - 1) * 0.06).toFixed(3)));
       this.currentPlayableRadius = Math.round(CONFIG.PLAYABLE_RADIUS * this.mapScale);
       this.currentWorldRadius = Math.round(CONFIG.WORLD_RADIUS * this.mapScale);
       if (this.mapScale > prevScale + 0.001) {
@@ -473,34 +499,58 @@
             rt.y = rt.baseY * this.mapScale;
           }
         }
-        const innerR = Math.round(CONFIG.PLAYABLE_RADIUS * prevScale) + 12;
-        const outerR = this.currentPlayableRadius - 48;
-        if (outerR > innerR + 10) {
-          for (let i = 0; i < 3; i++) {
-            const a = Math.random() * Math.PI * 2;
-            const d = Entities.randRange(innerR, outerR);
-            this.world.trees.push({
-              x: Math.cos(a) * d, y: Math.sin(a) * d, r: 22,
-              scale: Entities.randRange(0.95, 1.24), spawnScale: 0.2,
-              hp: 3, maxHp: 3, kind: i === 0 ? 'autumn' : 'pine',
-              swayOffset: Math.random() * Math.PI * 2, hitShake: 0, regrowTimer: 0, alive: true
-            });
+        const innerR = Math.round(CONFIG.PLAYABLE_RADIUS * prevScale) - 10;
+        const outerR = this.currentPlayableRadius - 36;
+        if (outerR > innerR + 12) {
+          const freeSpot = (x, y, pad) => {
+            for (const t of this.world.trees) if (Math.hypot(x - t.x, y - t.y) < t.r + pad) return false;
+            for (const r of this.world.rocks) if (Math.hypot(x - r.x, y - r.y) < r.r + pad) return false;
+            for (const b of this.world.bushes) if (Math.hypot(x - b.x, y - b.y) < b.r + pad) return false;
+            return true;
+          };
+          const spawnRing = (maxTotal, list, addCount, minPad, make) => {
+            let added = 0, tries = 0;
+            while (added < addCount && list.length < maxTotal && tries < addCount * 14) {
+              tries++;
+              const a = Math.random() * Math.PI * 2;
+              const d = Entities.randRange(innerR, outerR);
+              const x = Math.cos(a) * d, y = Math.sin(a) * d;
+              if (minPad > 0 && !freeSpot(x, y, minPad)) continue;
+              list.push(make(x, y));
+              added++;
+            }
+          };
+          spawnRing(95, this.world.trees, 11, 44, (x, y) => ({
+            x, y, r: 21 + Math.random() * 4, scale: Entities.randRange(0.92, 1.24), spawnScale: 0.25,
+            hp: 3, maxHp: 3, kind: Math.random() < 0.24 ? 'autumn' : (Math.random() < 0.5 ? 'pine' : 'darkpine'),
+            swayOffset: Math.random() * Math.PI * 2, hitShake: 0, regrowTimer: 0, alive: true
+          }));
+          spawnRing(28, this.world.rocks, 3, 42, (x, y) => ({
+            x, y, r: 21, hp: 3, maxHp: 3, goldVein: true, hitShake: 0, regrowTimer: 0, alive: true, spawnScale: 0.25
+          }));
+          spawnRing(18, this.world.bushes, 2, 34, (x, y) => ({
+            x, y, r: 16, berries: 3, maxBerries: 3, regrowTimer: 0, hitShake: 0
+          }));
+          spawnRing(12, this.world.crates, 2, 36, (x, y) => ({
+            x, y, r: 18, hp: 2, maxHp: 2, alive: true, hitShake: 0, regrowTimer: 0, spawnScale: 0.25
+          }));
+          spawnRing(120, this.world.decor, 14, 0, (x, y) => ({
+            x, y, kind: Math.random() < 0.2 ? 'shroom' : (Math.random() < 0.5 ? 'fern' : 'flower'),
+            scale: Entities.randRange(0.78, 1.28), rot: Math.random() * Math.PI * 2, phase: Math.random() * Math.PI * 2
+          }));
+          if (this.world.logs.length < 8) {
+            const la = Math.random() * Math.PI * 2, ld = Entities.randRange(innerR + 20, outerR - 20);
+            this.world.logs.push({ x: Math.cos(la) * ld, y: Math.sin(la) * ld, rot: Math.random() * 1.4 - 0.7, len: 50 });
           }
-          const ra = Math.random() * Math.PI * 2;
-          const rd = Entities.randRange(innerR, outerR);
-          this.world.rocks.push({
-            x: Math.cos(ra) * rd, y: Math.sin(ra) * rd, r: 22,
-            hp: 3, maxHp: 3, goldVein: true, hitShake: 0, regrowTimer: 0, alive: true, spawnScale: 0.2
-          });
         }
       }
-      this.heroScale = Math.min(1.28, Number((1 + Math.max(0, this.night - 1) * 0.032).toFixed(3)));
-      this.weaponScale = Math.min(1.42, Number((1 + Math.max(0, this.night - 1) * 0.05).toFixed(3)));
-      const newTier = this.night >= 9 ? 3 : this.night >= 6 ? 2 : this.night >= 3 ? 1 : 0;
+      this.heroScale = Math.min(1.18, Number((1 + Math.max(0, n - 1) * 0.022).toFixed(3)));
+      this.weaponScale = Math.min(1.22, Number((1 + Math.max(0, n - 1) * 0.028).toFixed(3)));
+      const newTier = n >= 9 ? 3 : n >= 6 ? 2 : n >= 3 ? 1 : 0;
       const evolved = newTier > (this.powerTier || 0);
       this.powerTier = newTier;
-      if (this.night >= 2 && CONFIG.NIGHT_BOUNTIES && CONFIG.NIGHT_BOUNTIES.length) {
-        this.bounty = CONFIG.NIGHT_BOUNTIES[(this.night - 2) % CONFIG.NIGHT_BOUNTIES.length];
+      if (n >= 2 && CONFIG.NIGHT_BOUNTIES && CONFIG.NIGHT_BOUNTIES.length) {
+        this.bounty = CONFIG.NIGHT_BOUNTIES[(n - 2) % CONFIG.NIGHT_BOUNTIES.length];
         this.bountyProg = 0;
         this.bountyDone = false;
       }
@@ -703,7 +753,7 @@
         if (this.runStats.comboTimer <= 0) this.runStats.combo = 0;
       }
 
-      Audio.playCrackle(Math.max(0.2, this.fireFuel / CONFIG.FIRE_MAX_FUEL));
+      Audio.playCrackle(Math.max(0.2, this.fireFuel / (this.maxFireFuel || CONFIG.FIRE_MAX_FUEL)));
 
       this.updateCycle(dt);
       this.updateBuffs(dt);
@@ -790,10 +840,18 @@
       } else if (this.phase === 'night') {
         this.darkness += (0.86 - this.darkness) * Math.min(1, dt * 3);
         const bossAlive = this.enemies.some((e) => e.type === 'boss');
-        if (this.phaseTimer <= 0 && !bossAlive) this.triggerDawn();
+        const ceilSec = Math.ceil(this.phaseTimer);
+        if (ceilSec <= 5 && ceilSec >= 1 && ceilSec !== this.lastCountdownSec && !bossAlive) {
+          this.lastCountdownSec = ceilSec;
+          this.addFireFloat(ceilSec === 1 ? 'DAWN!' : `MORNING ${ceilSec}...`, '#ffe066');
+        }
+        if (this.phaseTimer <= 0 && !bossAlive) { this.lastCountdownSec = 0; this.triggerDawn(); }
       } else if (this.phase === 'dawn') {
         this.darkness += (0.04 - this.darkness) * Math.min(1, dt * 2.5);
-        if (this.phaseTimer <= 0) this.openDawnDraft();
+        if (this.phaseTimer <= 0) {
+          if (this.night === 99 && !this.victory99Shown) this.openVictory99();
+          else this.openDawnDraft();
+        }
       }
 
       this.chestTimer -= dt;
@@ -848,7 +906,8 @@
 
       this.addCoins(dawnCoins, 0, -40);
       this.gainScore(120 + this.night * 45, 0, -10);
-      this.fireFuel = Math.min(CONFIG.FIRE_MAX_FUEL, this.fireFuel + 14);
+      const maxF = this.maxFireFuel || CONFIG.FIRE_MAX_FUEL;
+      this.fireFuel = Math.min(maxF, this.fireFuel + Math.round(maxF * 0.16));
 
       if (this.night >= 1) { this.checkAch('first_dawn'); this.advanceQuest('survive', 1); }
       if (this.night >= 3) this.checkAch('night_3');
@@ -874,11 +933,31 @@
       SDK.gameplayStop();
     }
 
+    openVictory99() {
+      this.victory99Shown = true;
+      this.screenState = 'modal';
+      this.modalType = 'victory99';
+      this.keys = {};
+      this.joyVec = { x: 0, y: 0, active: false };
+      this.ui.closeBuildDrawer();
+      Audio.bossVictory();
+      SDK.happytime();
+      this.save.coins += 250; this.save.gems += 10; this.save.totalCoins += 250;
+      this.syncLiveProgress(true);
+      this.ui.openVictoryModal(this);
+      SDK.gameplayStop();
+    }
+
+    continueAfter99() {
+      this.openDawnDraft();
+    }
+
     selectDawnPerk(id) {
       Audio.upgrade();
       SDK.gameplayStart();
+      const maxFPre = this.maxFireFuel || CONFIG.FIRE_MAX_FUEL;
       switch (id) {
-        case 'solar_fuel': this.fireFuel = Math.min(CONFIG.FIRE_MAX_FUEL, this.fireFuel + 45); this.runMods.fuelDrainMult *= 0.82; break;
+        case 'solar_fuel': this.fireFuel = Math.min(maxFPre, this.fireFuel + maxFPre * 0.45); this.runMods.fuelDrainMult *= 0.82; break;
         case 'twin_blades': this.runMods.dmgMult *= 1.28; break;
         case 'wind_step': this.runMods.speedMult *= 1.14; this.runMods.dashCdMult *= 0.82; break;
         case 'golden_aura': this.runMods.coinMult *= 1.25; this.addCoins(15, this.player.x, this.player.y - 25); break;
@@ -897,11 +976,21 @@
       this.night += 1;
       this.heroLevel = this.night;
       const evolved = this.applyNightProgression();
-      this.runMods.dmgMult = Number((this.runMods.dmgMult + 0.12).toFixed(3));
-      this.player.maxHp += 14;
-      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 26);
+      this.runMods.dmgMult = Number((this.runMods.dmgMult + 0.13).toFixed(3));
+      this.player.maxHp += 16;
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + 28);
       this.runMods.speedMult = Math.min(1.55, Number((this.runMods.speedMult + 0.025).toFixed(3)));
       this.runMods.turretDmgMult = Number((this.runMods.turretDmgMult + 0.06).toFixed(3));
+      for (const pad of this.world.pads) {
+        if (!pad.building) continue;
+        const def = CONFIG.BUILD_TYPES.find((bt) => bt.id === pad.building.type);
+        if (!def) continue;
+        const newMax = Math.round(def.baseHp * Math.pow(1.24, pad.building.level - 1) * (this.buildingHpScale || 1));
+        if (newMax > pad.building.maxHp) {
+          pad.building.hp = Math.min(newMax, pad.building.hp + (newMax - pad.building.maxHp) + Math.round(newMax * 0.1));
+          pad.building.maxHp = newMax;
+        }
+      }
 
       this.phase = 'day';
       this.phaseDuration = Math.max(19, CONFIG.BASE_DAY_TIME - Math.min(5, (this.night - 1) * 0.5));
@@ -1062,9 +1151,9 @@
 
     performSwing(tx, ty, kind, obj = null) {
       const wep = CONFIG.WEAPONS.find((w) => w.id === this.currentWeapon) || CONFIG.WEAPONS[0];
-      const haste = (this.feverTimer > 0 ? 1.35 : 1) * (this.turboTimer > 0 ? 1.35 : 1) * (this.hero.stats.weaponHaste || 1);
+      const haste = (this.feverTimer > 0 ? 1.35 : 1) * (this.turboTimer > 0 ? 1.35 : 1) * (this.hero.stats.weaponHaste || 1) * (this.heroHasteBonus || 1);
       const buffDmg = (this.turboTimer > 0 ? 1.28 : 1) * (1 + (this.powerTier || 0) * 0.08) * (this.hero.stats.weaponDmgBonus || 1);
-      this.actionCooldown = kind === 'combat' ? (wep.cooldown / haste) : 0.33;
+      this.actionCooldown = kind === 'combat' ? Math.max(0.12, wep.cooldown / haste) : Math.max(0.18, 0.33 / (this.heroHasteBonus || 1));
       if (kind === 'combat' && this.currentWeapon !== 'axe') {
         this.player.swingTimer = 0.14;
         this.player.isGatherSwing = false;
@@ -1189,7 +1278,8 @@
       } else { dx = Math.cos(p.aimAngle); dy = Math.sin(p.aimAngle); }
       const len = Math.hypot(dx, dy) || 1;
       p.dashVx = (dx / len) * 560; p.dashVy = (dy / len) * 560;
-      p.dashTimer = 0.18; p.dashCd = 1.65 * this.runMods.dashCdMult; p.invuln = Math.max(p.invuln, 0.25);
+      const warmDash = this.isWarmthActive() ? 0.80 : 1;
+      p.dashTimer = 0.18; p.dashCd = 1.65 * this.runMods.dashCdMult * warmDash; p.invuln = Math.max(p.invuln, 0.25);
       Audio.dash();
 
       if (this.runMods.emberNova) {
@@ -1204,10 +1294,12 @@
     }
 
     stokeFire() {
-      if (this.resources.wood <= 0 || this.fireFuel >= CONFIG.FIRE_MAX_FUEL - 2 || this.stokeCooldown > 0) return false;
+      const maxF = this.maxFireFuel || CONFIG.FIRE_MAX_FUEL;
+      if (this.resources.wood <= 0 || this.fireFuel >= maxF - 2 || this.stokeCooldown > 0) return false;
       this.resources.wood -= 1;
-      const gain = 26 * (1 + this.runMods.extraFuel);
-      this.fireFuel = Math.min(CONFIG.FIRE_MAX_FUEL, this.fireFuel + gain);
+      const scaleFuel = 1 + (maxF - CONFIG.FIRE_MAX_FUEL) / 220;
+      const gain = 26 * (1 + this.runMods.extraFuel) * scaleFuel;
+      this.fireFuel = Math.min(maxF, this.fireFuel + gain);
       this.lowFireGrace = 1.6;
       this.stokeCooldown = 0.34;
       this.advanceQuest('stoke', 1);
@@ -1236,11 +1328,13 @@
     getBuildCost(typeId, upgradeLevel = 0) {
       const def = CONFIG.BUILD_TYPES.find((b) => b.id === typeId);
       if (!def) return { wood: 0, stone: 0, coins: 0 };
-      const mult = upgradeLevel === 0 ? 1 : (upgradeLevel === 1 ? 1.45 : 2.0);
+      if (upgradeLevel === 0) return { wood: def.wood, stone: def.stone, coins: def.coins };
+      const resMult = Math.pow(1.38, upgradeLevel);
+      const coinBase = def.coins > 0 ? def.coins : 10;
       return {
-        wood: Math.round(def.wood * mult),
-        stone: Math.round(def.stone * mult),
-        coins: Math.round(def.coins * mult)
+        wood: Math.min(CONFIG.MAX_WOOD - 10, Math.round(def.wood * resMult)),
+        stone: Math.min(CONFIG.MAX_STONE - 8, Math.round(def.stone * resMult)),
+        coins: Math.round(coinBase * Math.pow(1.52, upgradeLevel))
       };
     }
 
@@ -1260,8 +1354,9 @@
         if (this.runStats.built >= 4) this.checkAch('builder_4');
       }
       pad.rubble = null;
+      const scaledHp = Math.round(def.baseHp * (this.buildingHpScale || 1));
       pad.building = {
-        type: typeId, level: 1, hp: def.baseHp, maxHp: def.baseHp,
+        type: typeId, level: 1, hp: scaledHp, maxHp: scaledHp,
         cooldown: 0.4, angle: Math.atan2(pad.y, pad.x), flash: 0, bounce: 1, smokeTimer: 0
       };
       for (let i = 0; i < 14; i++) this.spawnParticle(pad.x, pad.y, (Math.random() - 0.5) * 145, (Math.random() - 0.5) * 145, 0.52, 4.2, def.color);
@@ -1270,12 +1365,15 @@
     }
 
     upgradeStructure(pad) {
-      if (!pad || !pad.building || pad.building.level >= 3) return false;
+      if (!pad || !pad.building) return false;
       const b = pad.building;
+      const def = CONFIG.BUILD_TYPES.find((x) => x.id === b.type);
+      const maxLv = (def && def.maxLevel) || 10;
+      if (b.level >= maxLv) return false;
       const cost = this.getBuildCost(b.type, b.level);
       if (this.resources.wood < cost.wood || this.resources.stone < cost.stone || this.resources.coins < cost.coins) return false;
       this.resources.wood -= cost.wood; this.resources.stone -= cost.stone; this.resources.coins -= cost.coins;
-      b.level += 1; b.maxHp = Math.round(b.maxHp * 1.48); b.hp = b.maxHp; b.bounce = 1;
+      b.level += 1; b.maxHp = Math.round(b.maxHp * 1.24); b.hp = b.maxHp; b.bounce = 1;
       Audio.upgrade();
       this.gainScore(75, pad.x, pad.y - 25);
       this.addFloatText(pad.x, pad.y - 34, `LV ${b.level}!`, '#ffd166', 17);
@@ -1348,41 +1446,41 @@
 
         if (b.type === 'turret') {
           b.cooldown -= dt;
-          const target = this.findNearestEnemy(pad.x, pad.y, 240 + b.level * 35);
+          const target = this.findNearestEnemy(pad.x, pad.y, 205 + Math.min(b.level, 10) * 10);
           if (target) {
-            // Spawn crossbow arrow accurately from the raised upper Watchtower deck (pad.y - 54)!
             const sx = pad.x;
             const sy = pad.y - 54;
             b.angle = Math.atan2((target.y - 14) - sy, target.x - sx);
             if (b.cooldown <= 0) {
-              b.cooldown = Math.max(0.28, (0.9 - b.level * 0.16) / this.runMods.turretRateMult);
+              const towerHaste = this.runMods.turretRateMult * (this.turretSpeedScale || 1) * (this.isWarmthActive() ? 1.12 : 1);
+              b.cooldown = Math.max(0.55, (1.45 - Math.min(b.level, 10) * 0.065) / towerHaste);
               this.projectiles.push({
                 x: sx + Math.cos(b.angle) * 18, y: sy + Math.sin(b.angle) * 12,
-                vx: Math.cos(b.angle) * 560, vy: Math.sin(b.angle) * 560,
-                dmg: Math.round((22 + b.level * 12) * this.runMods.turretDmgMult),
-                r: 5, life: 1.1, maxLife: 1.1, fromEnemy: false, flaming: b.level >= 3, isArrow: true
+                vx: Math.cos(b.angle) * 520, vy: Math.sin(b.angle) * 520,
+                dmg: Math.round((16 + b.level * 6) * this.runMods.turretDmgMult),
+                r: 5, life: 1.0, maxLife: 1.0, fromEnemy: false, flaming: b.level >= 3, isArrow: true
               });
               b.bounce = 0.42; Audio.turretShoot();
             }
           }
         } else if (b.type === 'mortar') {
           b.cooldown -= dt;
-          const target = this.findNearestEnemy(pad.x, pad.y, 280 + b.level * 35);
+          const target = this.findNearestEnemy(pad.x, pad.y, 235 + Math.min(b.level, 10) * 10);
           if (target) {
             b.angle = Math.atan2(target.y - pad.y, target.x - pad.x);
             if (b.cooldown <= 0) {
-              b.cooldown = Math.max(1.15, (2.3 - b.level * 0.32) / this.runMods.turretRateMult);
-              // Spawn bomb accurately from the upper raised cannon muzzle & lock exact parabolic curve endpoints!
+              const mortarHaste = this.runMods.turretRateMult * (this.turretSpeedScale || 1) * (this.isWarmthActive() ? 1.12 : 1);
+              b.cooldown = Math.max(1.55, (3.25 - Math.min(b.level, 10) * 0.12) / mortarHaste);
               const facingX = Math.cos(b.angle) >= 0 ? 1 : -1;
               const mx = pad.x + facingX * 22;
               const my = pad.y - 38;
-              const flight = 0.72;
+              const flight = 0.78;
               this.projectiles.push({
                 x: mx, y: my,
                 sx: mx, sy: my, tx: target.x, ty: target.y,
                 vx: (target.x - mx) / flight, vy: (target.y - my) / flight,
-                dmg: Math.round((48 + b.level * 22) * this.runMods.turretDmgMult),
-                aoeR: 88 + b.level * 16,
+                dmg: Math.round((34 + b.level * 11) * this.runMods.turretDmgMult),
+                aoeR: Math.min(130, 74 + b.level * 5),
                 life: flight, maxLife: flight, isBomb: true, fromEnemy: false
               });
               // Crisp cannon muzzle flash & smoke puff right at barrel mouth
@@ -1518,10 +1616,13 @@
     updateEnemies(dt) {
       if (this.phase === 'night') {
         this.spawnTimer -= dt;
-        const cap = Math.min(34, 8 + this.night * 3.5);
+        const cap = Math.min(30, Math.round(7 + Math.min(this.night, 12) * 1.45 + Math.max(0, this.night - 12) * 0.14));
         if (this.spawnTimer <= 0 && this.enemies.length < cap) {
           const ev = this.currentEvent || CONFIG.NIGHT_EVENTS.clear;
-          this.spawnTimer = Math.max(0.62, 2.25 - this.night * 0.16) / ev.countMult;
+          const waveCycle = (this.phaseDuration - this.phaseTimer) % 10;
+          const breather = waveCycle >= 7.5 ? 1.55 : 0;
+          const baseInt = Math.max(0.75, 2.35 - Math.min(this.night, 14) * 0.10 - Math.max(0, this.night - 14) * 0.005);
+          this.spawnTimer = baseInt / ev.countMult + breather;
           this.spawnNightEnemy();
         }
       }
@@ -1774,8 +1875,12 @@
       if (this.night >= 8) pool.push('shaman');
       const type = pool[Math.floor(Math.random() * pool.length)];
       this.enemies.push(Entities.createEnemy(type, Math.cos(a) * d, Math.sin(a) * d, this.night, this.currentEvent, defScale));
-      // Wolves hunt in mini-packs of 2!
-      if (type === 'wolf' && this.enemies.length < 32) {
+      const introNames = { bone_archer: 'BONE ARCHER', wolf: 'WOLF PACK', bomber: 'EMBER BOMBER', golem: 'FROST GOLEM', shaman: 'HEALER SHAMAN' };
+      if (introNames[type] && !this.seenEnemies[type]) {
+        this.seenEnemies[type] = true;
+        this.showBanner(`NEW: ${introNames[type]}!`, '#fde047', 2.2);
+      }
+      if (type === 'wolf' && this.night >= 6 && this.enemies.length < 28) {
         const a2 = a + (Math.random() - 0.5) * 0.22;
         this.enemies.push(Entities.createEnemy('wolf', Math.cos(a2) * (d + 24), Math.sin(a2) * (d + 24), this.night, this.currentEvent, defScale));
       }
@@ -1801,9 +1906,11 @@
       this.advanceBounty('kill', 1);
       if (this.runStats.combo > 0 && this.runStats.combo % 12 === 0) {
         this.feverTimer = 5.0;
+        Audio.feverStart?.();
         this.spawnShockwave(this.player.x, this.player.y, 145, '#ff9f1c');
         this.showBanner('FIRE BOOST! 2X COINS', '#ff9f1c', 2.2);
       }
+      if (e.isBig && !this.hitStop) this.hitStop = 0.028;
       const comboBonus = Math.min(2, 1 + Math.floor(this.runStats.combo / 5) * 0.25);
       const pts = Math.round(e.score * comboBonus);
       this.gainScore(pts, e.x, e.y);
@@ -1877,13 +1984,19 @@
           if (pr.life <= 0) {
             const ix = pr.tx !== undefined ? pr.tx : pr.x;
             const iy = pr.ty !== undefined ? pr.ty : pr.y;
-            Audio.explosion(); this.addTrauma(0.42);
-            this.spawnShockwave(ix, iy, pr.aoeR, '#ff7b00');
-            this.spawnCrater(ix, iy, pr.aoeR * 0.72, 10);
+            Audio.explosion(); this.addTrauma(0.38);
+            this.spawnCrater(ix, iy, pr.aoeR * 0.65, 9);
+            // Stylized red/crimson splash droplets + tiny impact sparks (zero expanding circle!)
+            const splashCols = ['#dc2626', '#991b1b', '#ff4d6d', '#b91c1c'];
             for (let k = 0; k < 22; k++) {
               const a = Math.random() * Math.PI * 2;
-              const spd = 70 + Math.random() * 185;
-              this.spawnParticle(ix, iy, Math.cos(a) * spd, Math.sin(a) * spd, 0.54, 4.2 + Math.random() * 3.5, k % 2 === 0 ? '#ffd166' : '#ff5d3d');
+              const spd = 65 + Math.random() * 190;
+              this.spawnParticle(ix, iy, Math.cos(a) * spd, Math.sin(a) * spd - 12, 0.46 + Math.random() * 0.16, 3.6 + Math.random() * 3.2, splashCols[k % splashCols.length]);
+            }
+            for (let k = 0; k < 10; k++) {
+              const a = Math.random() * Math.PI * 2;
+              const spd = 80 + Math.random() * 145;
+              this.spawnParticle(ix, iy, Math.cos(a) * spd, Math.sin(a) * spd - 18, 0.34, 3.0 + Math.random() * 2.2, k % 2 === 0 ? '#ffd166' : '#ff7b00');
             }
             for (const e of [...this.enemies]) {
               if (Math.hypot(e.x - ix, e.y - iy) < pr.aoeR + e.r) {
@@ -2047,7 +2160,8 @@
       this.resources.stone = Math.min(CONFIG.MAX_STONE, this.resources.stone + stone);
       this.save.totalCoins += coins;
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
-      this.fireFuel = Math.min(CONFIG.FIRE_MAX_FUEL, this.fireFuel + 15);
+      const maxF = this.maxFireFuel || CONFIG.FIRE_MAX_FUEL;
+      this.fireFuel = Math.min(maxF, this.fireFuel + Math.round(maxF * 0.15));
       this.gainScore(rare ? 180 : 90, cx, cy);
       this.spawnCoinOrb(cx, cy - 14, rare ? 6 : 4);
       this.syncLiveProgress(true);

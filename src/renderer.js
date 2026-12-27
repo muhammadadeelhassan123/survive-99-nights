@@ -44,7 +44,7 @@
     }
 
     getFireLightRadius(game) {
-      const ratio = Math.max(0, game.fireFuel / CONFIG.FIRE_MAX_FUEL);
+      const ratio = Math.max(0, game.fireFuel / (game.maxFireFuel || CONFIG.FIRE_MAX_FUEL));
       const base = CONFIG.FIRE_MIN_LIGHT + (CONFIG.FIRE_MAX_LIGHT - CONFIG.FIRE_MIN_LIGHT) * Math.pow(ratio, 0.72);
       const upgradeBonus = 1 + (game.save.upgrades.hearth || 0) * 0.08 + game.runMods.lightBonus;
       const fog = game.currentEvent ? game.currentEvent.fogMult : 1;
@@ -267,7 +267,7 @@
 
     drawPuddles(ctx, game) {
       const t = game.time;
-      const fireFactor = Math.max(0.2, game.fireFuel / CONFIG.FIRE_MAX_FUEL);
+      const fireFactor = Math.max(0.2, game.fireFuel / (game.maxFireFuel || CONFIG.FIRE_MAX_FUEL));
       const drawOrganic = (rx, ry, seed, inflate = 0) => {
         ctx.beginPath();
         for (let i = 0; i <= 20; i++) {
@@ -360,7 +360,7 @@
 
     drawFireGroundRing(ctx, game) {
       // Exact 2.5D perspective ellipse hugging the stone campfire pit center (0, -15)!
-      const ratio = Math.max(0, game.fireFuel / CONFIG.FIRE_MAX_FUEL);
+      const ratio = Math.max(0, game.fireFuel / (game.maxFireFuel || CONFIG.FIRE_MAX_FUEL));
       const cy = -15, rx = 68, ry = 50;
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 175, 85, 0.16)';
@@ -486,14 +486,11 @@
         ctx.translate(pad.x, pad.y);
 
         if (pad.building && pad.building.type === 'trap') {
-          // Circular moat itself is drawn seamlessly by drawTrapArcs — only show level stars, HP & hover ring!
+          // Only highlight & show compact LV badge when player walks near this plot!
           if (isNear) {
-            ctx.strokeStyle = 'rgba(255, 209, 102, 0.85)'; ctx.lineWidth = 2.4;
+            ctx.strokeStyle = 'rgba(255, 209, 102, 0.9)'; ctx.lineWidth = 2.6;
             ctx.beginPath(); ctx.ellipse(0, 4, 30, 18, 0, 0, Math.PI * 2); ctx.stroke();
-          }
-          for (let i = 0; i < pad.building.level; i++) {
-            ctx.fillStyle = '#ffd166'; ctx.strokeStyle = '#3b2410'; ctx.lineWidth = 1.2;
-            ctx.beginPath(); ctx.arc(-((pad.building.level - 1) * 6) + i * 12, 26, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            this.drawLevelBadge(ctx, 0, 22, pad.building.level);
           }
           if (pad.building.hp < pad.building.maxHp) this.drawMiniBar(ctx, 0, -24, 42, 5.5, pad.building.hp / pad.building.maxHp, '#ffb703');
           ctx.restore();
@@ -548,12 +545,15 @@
       for (const e of game.enemies) {
         if (e.type === 'boss' && e.slamTelegraph > 0) {
           const progress = 1 - e.slamTelegraph / 1.15;
-          ctx.save(); ctx.translate(e.x, e.y);
-          ctx.fillStyle = `rgba(255, 70, 35, ${0.15 + progress * 0.25})`;
-          ctx.strokeStyle = 'rgba(255, 110, 45, 0.92)'; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(0, 0, 140, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.strokeStyle = '#ffd166';
-          ctx.beginPath(); ctx.arc(0, 0, 140 * progress, 0, Math.PI * 2); ctx.stroke();
+          // Small, subtle ground ellipse right under the boss so it warns cleanly without covering the view
+          ctx.save(); ctx.translate(e.x, e.y + 8);
+          ctx.fillStyle = `rgba(255, 70, 35, ${0.06 + progress * 0.1})`;
+          ctx.strokeStyle = 'rgba(255, 110, 45, 0.55)'; ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.ellipse(0, 0, 56, 32, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = 'rgba(255, 209, 102, 0.52)'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.ellipse(0, 0, Math.max(8, 56 * progress), Math.max(5, 32 * progress), 0, 0, Math.PI * 2); ctx.stroke();
           ctx.restore();
         }
       }
@@ -590,16 +590,32 @@
       }
     }
 
-    // Unified seamless rounded circular Spike Pit moat matching struct_trap.webp hand-painted palette:
-    // beveled timber curbing, bolted wood ties, deep dark earth pit & double staggered iron-tipped wooden spikes!
+    // Unified seamless rounded Spike Pit moat with distinct Lv1 Wood / Lv2 Iron / Lv3 Forged Steel upgrade visuals:
+    // stakes stay strictly centered inside the wide trench floor, and level dots sit on a crisp centered badge!
+    drawLevelBadge(ctx, x, y, lvl) {
+      const label = lvl >= 10 ? 'LV MAX' : `LV ${lvl}`;
+      ctx.save();
+      ctx.font = '900 9.5px system-ui, sans-serif';
+      const tw = ctx.measureText(label).width + 14;
+      ctx.fillStyle = 'rgba(20, 14, 10, 0.92)';
+      ctx.strokeStyle = lvl >= 10 ? '#fb923c' : '#ffd166';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(x - tw / 2, y - 8, tw, 16, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = lvl >= 10 ? '#fef08a' : '#ffd166';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, x, y + 0.5);
+      ctx.restore();
+    }
+
     drawTrapArcs(ctx, game) {
       const { Entities } = window.LC;
       for (const pad of game.world.pads) {
         const span = Entities.getArcSpan(game.world.pads, pad, 'trap');
         if (!span) continue;
         const b = pad.building;
+        const lvl = b.level || 1;
         const arcLen = Math.abs(span.endAng - span.startAng) * span.ringR;
-        const steps = Math.max(14, Math.floor(arcLen / 14));
+        const steps = Math.max(16, Math.floor(arcLen / 12));
         const flash = b.flash > 0;
         const trace = () => {
           ctx.beginPath();
@@ -613,18 +629,17 @@
         ctx.save();
         ctx.lineCap = span.prevLinked || span.nextLinked ? 'butt' : 'round';
         ctx.lineJoin = 'round';
-        // Outer dark contact shadow + crisp ink rim
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.42)'; ctx.lineWidth = 44; trace(); ctx.stroke();
-        ctx.strokeStyle = '#26150a'; ctx.lineWidth = 38; trace(); ctx.stroke();
-        // Rounded beveled wooden timber curbing
-        ctx.strokeStyle = flash ? '#d9a46d' : '#7c4f28'; ctx.lineWidth = 34; trace(); ctx.stroke();
-        ctx.strokeStyle = flash ? '#f5cba0' : '#a97442'; ctx.lineWidth = 28; trace(); ctx.stroke();
-        // Inner dark ink lip + deep textured muddy trench interior
-        ctx.strokeStyle = '#2b190d'; ctx.lineWidth = 23; trace(); ctx.stroke();
-        ctx.strokeStyle = '#3b2819'; ctx.lineWidth = 19; trace(); ctx.stroke();
-        ctx.strokeStyle = 'rgba(20, 13, 8, 0.85)'; ctx.lineWidth = 12; trace(); ctx.stroke();
+        const outerRim = lvl >= 3 ? '#1e293b' : (lvl === 2 ? '#334155' : '#26150a');
+        const curbDark = flash ? '#d9a46d' : (lvl >= 3 ? '#3b4754' : (lvl === 2 ? '#586575' : '#7a4d28'));
+        const curbLit  = flash ? '#f5cba0' : (lvl >= 3 ? '#64748b' : (lvl === 2 ? '#94a3b8' : '#a97442'));
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.44)'; ctx.lineWidth = 46; trace(); ctx.stroke();
+        ctx.strokeStyle = outerRim; ctx.lineWidth = 40; trace(); ctx.stroke();
+        ctx.strokeStyle = curbDark; ctx.lineWidth = 35; trace(); ctx.stroke();
+        ctx.strokeStyle = curbLit; ctx.lineWidth = 30; trace(); ctx.stroke();
+        ctx.strokeStyle = '#1b110a'; ctx.lineWidth = 25; trace(); ctx.stroke();
+        ctx.strokeStyle = '#2d1e14'; ctx.lineWidth = 21; trace(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(12, 8, 5, 0.88)'; ctx.lineWidth = 14; trace(); ctx.stroke();
 
-        // Rounded wooden cross-ties / bolted planks along rim (matches struct_trap corner blocks!)
         const tieCount = Math.max(3, Math.floor(arcLen / 64));
         for (let i = 0; i <= tieCount; i++) {
           const tFrac = i / tieCount;
@@ -634,25 +649,26 @@
           ctx.save();
           ctx.translate(tx, ty);
           ctx.rotate(a);
-          ctx.fillStyle = '#8d5b2e'; ctx.strokeStyle = '#26150a'; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.roundRect(-20, -4.5, 9, 9, 2); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.roundRect(11, -4.5, 9, 9, 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#3d2412';
+          ctx.fillStyle = lvl >= 2 ? '#64748b' : '#8d5b2e';
+          ctx.strokeStyle = lvl >= 2 ? '#0f172a' : '#26150a';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.roundRect(-19, -3.5, 7, 7, 1.5); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(12, -3.5, 7, 7, 1.5); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = lvl >= 3 ? '#fb923c' : (lvl === 2 ? '#e2e8f0' : '#3d2412');
           ctx.beginPath(); ctx.arc(-15.5, 0, 1.2, 0, Math.PI * 2); ctx.arc(15.5, 0, 1.2, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         }
 
-        // Staggered alternating rows of hand-shaded wooden stakes with gleaming metallic steel tips!
         const spikes = [];
-        const spSteps = Math.max(6, Math.floor(arcLen / 20));
+        const spSteps = Math.max(6, Math.floor(arcLen / 18));
         for (let s = 1; s < spSteps; s++) {
           const a = span.startAng + (span.endAng - span.startAng) * (s / spSteps);
-          const off = s % 2 === 0 ? -5.5 : 5.5;
+          const off = s % 2 === 0 ? -3.0 : 3.0;
           spikes.push({
             x: Math.cos(a) * (span.ringR + off),
-            y: Math.sin(a) * (span.ringR + off) + 5,
-            lean: (s % 2 === 0 ? -0.14 : 0.14) + Math.cos(a) * 0.06,
-            h: 13 + (s % 3) * 1.8 + (b.level - 1) * 1.5
+            y: Math.sin(a) * (span.ringR + off) + 6,
+            lean: s % 2 === 0 ? -0.05 : 0.05,
+            h: 10.5 + (s % 2) * 1.4 + (lvl - 1) * 1.1
           });
         }
         spikes.sort((u, v) => u.y - v.y);
@@ -660,14 +676,15 @@
           ctx.save();
           ctx.translate(sp.x, sp.y);
           ctx.rotate(sp.lean);
-          // Wooden shaft
-          ctx.fillStyle = '#8a592e'; ctx.strokeStyle = '#24140a'; ctx.lineWidth = 1.1;
-          ctx.beginPath(); ctx.roundRect(-2.6, -sp.h * 0.45, 5.2, sp.h * 0.55, 1.5); ctx.fill(); ctx.stroke();
-          // Split-lit gleaming steel spike tip
-          ctx.beginPath(); ctx.moveTo(-2.8, -sp.h * 0.42); ctx.lineTo(0, -sp.h); ctx.lineTo(2.8, -sp.h * 0.42); ctx.closePath();
-          ctx.fillStyle = '#94a3b8'; ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(0, -sp.h); ctx.lineTo(-2.2, -sp.h * 0.45); ctx.lineTo(0, -sp.h * 0.45); ctx.closePath();
-          ctx.fillStyle = '#f1f5f9'; ctx.fill();
+          ctx.fillStyle = 'rgba(0,0,0,0.55)';
+          ctx.beginPath(); ctx.ellipse(0, 1, 3.2, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = lvl >= 2 ? '#475569' : '#7c4d26';
+          ctx.strokeStyle = '#18100a'; ctx.lineWidth = 1.0;
+          ctx.beginPath(); ctx.roundRect(-2.4, -sp.h * 0.34, 4.8, sp.h * 0.44, 1.2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(-2.7, -sp.h * 0.30); ctx.lineTo(0, -sp.h); ctx.lineTo(2.7, -sp.h * 0.30); ctx.closePath();
+          ctx.fillStyle = lvl >= 3 ? '#fb923c' : '#cbd5e1'; ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, -sp.h); ctx.lineTo(-1.8, -sp.h * 0.34); ctx.lineTo(0, -sp.h * 0.34); ctx.closePath();
+          ctx.fillStyle = lvl >= 3 ? '#fef08a' : '#f8fafc'; ctx.fill();
           ctx.restore();
         }
         ctx.restore();
@@ -849,14 +866,12 @@
       for (const pad of game.world.pads) {
         if (!pad.building || pad.building.type !== 'wall') continue;
         const b = pad.building;
+        const isNear = game.nearestPad && game.nearestPad.id === pad.id;
         const hpRatio = Math.max(0, b.hp / b.maxHp);
-        const h = 48 + (b.level - 1) * 4.5;
+        const h = 48 + Math.min(b.level - 1, 9) * 2.2;
         ctx.save();
         ctx.translate(pad.x, pad.y);
-        for (let i = 0; i < b.level; i++) {
-          ctx.fillStyle = '#ffd166'; ctx.strokeStyle = '#3b2410'; ctx.lineWidth = 1.2;
-          ctx.beginPath(); ctx.arc(-((b.level - 1) * 6) + i * 12, 22, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
+        if (isNear) this.drawLevelBadge(ctx, 0, 22, b.level);
         if (hpRatio < 0.35) {
           const wb = Math.sin(t * 8) * 3;
           ctx.fillStyle = 'rgba(20, 14, 14, 0.9)'; ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = 2;
@@ -925,7 +940,7 @@
 
     drawCampfire(ctx, game) {
       const t = game.time;
-      const fuelRatio = Math.max(0, Math.min(1, game.fireFuel / CONFIG.FIRE_MAX_FUEL));
+      const fuelRatio = Math.max(0, Math.min(1, game.fireFuel / (game.maxFireFuel || CONFIG.FIRE_MAX_FUEL)));
       const pitImg = Sprites.get('campfire_pit') || Sprites.get('campfire');
       const pitH = 92;
       const pitBottomY = 30;
@@ -1038,7 +1053,7 @@
       const bounce = 1 + (b.bounce || 0) * 0.14;
       const img = Sprites.get(b.type);
       const sizes = { wall: 76, turret: 92, mortar: 72, brazier: 86, garden: 74, shrine: 86 };
-      const targetH = (sizes[b.type] || 76) * (0.94 + b.level * 0.08);
+      const targetH = (sizes[b.type] || 76) * (0.96 + Math.min(b.level, 10) * 0.024);
       const tilt = hpRatio < 0.35 ? Math.sin(t * 2.5 + pad.id) * 0.045 : 0;
 
       if (img) {
@@ -1050,9 +1065,9 @@
 
       // Hand-painted animated flame tongues seated snugly inside Iron Brazier cage top & synced to fuel warmth!
       if (b.type === 'brazier') {
-        const fuelRatio = Math.max(0.18, game.fireFuel / CONFIG.FIRE_MAX_FUEL);
+        const fuelRatio = Math.max(0.18, game.fireFuel / (game.maxFireFuel || CONFIG.FIRE_MAX_FUEL));
         const brazierFlameY = pad.y + 18 - targetH * 0.65;
-        this.drawFlameTongues(ctx, pad.x, brazierFlameY, (0.58 + b.level * 0.09) * (0.62 + fuelRatio * 0.42), t, pad.id * 1.9, false);
+        this.drawFlameTongues(ctx, pad.x, brazierFlameY, (0.58 + Math.min(b.level, 10) * 0.03) * (0.62 + fuelRatio * 0.42), t, pad.id * 1.9, false);
       }
       // Subtle floating gold glint on Gold Altar crystal
       if (b.type === 'shrine') {
@@ -1079,11 +1094,9 @@
         ctx.fillText('!', 20, -48 + wb);
       }
 
-      // Level stars
-      for (let i = 0; i < b.level; i++) {
-        ctx.fillStyle = '#ffd166'; ctx.strokeStyle = '#3b2410'; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.arc(-((b.level - 1) * 6) + i * 12, 22, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      }
+      // Only show compact LV badge when player walks near this plot (zero permanent dots!)
+      const isNear = game.nearestPad && game.nearestPad.id === pad.id;
+      if (isNear) this.drawLevelBadge(ctx, 0, 22, b.level);
       if (b.hp < b.maxHp) this.drawMiniBar(ctx, 0, -targetH + 8, 42, 6, hpRatio, hpRatio < 0.35 ? '#ff4d6d' : '#ffb703');
       ctx.restore();
     }
@@ -1091,24 +1104,33 @@
     drawChest(ctx, c, t) {
       const bob = Math.sin(t * 4.2 + c.x) * 3;
       const img = Sprites.get('chest');
+      const pulse = 0.85 + Math.sin(t * 4.5 + c.x) * 0.15;
       ctx.save(); ctx.translate(c.x, c.y + bob);
-      // Stylish vertical golden treasure light shafts + orbiting sparkles!
-      const beamG = ctx.createLinearGradient(0, -78, 0, 12);
-      beamG.addColorStop(0, 'rgba(255, 230, 120, 0)');
-      beamG.addColorStop(0.55, `rgba(255, 210, 90, ${c.rare ? 0.24 : 0.14})`);
-      beamG.addColorStop(1, 'rgba(255, 200, 65, 0.28)');
-      ctx.fillStyle = beamG;
-      ctx.beginPath(); ctx.moveTo(-26, 8); ctx.lineTo(-15, -78); ctx.lineTo(15, -78); ctx.lineTo(26, 8); ctx.closePath(); ctx.fill();
-
-      ctx.strokeStyle = c.rare ? `rgba(76, 201, 240, ${0.55 + Math.sin(t * 6) * 0.25})` : `rgba(255, 209, 102, ${0.48 + Math.sin(t * 6) * 0.25})`;
-      ctx.lineWidth = 2.8;
-      ctx.beginPath(); ctx.ellipse(0, 8, 32 + Math.sin(t * 5) * 3, 17, 0, 0, Math.PI * 2); ctx.stroke();
+      // Soft feathered elliptical ground glow (zero hard circular edge, zero ring, zero dot!)
+      ctx.save();
+      ctx.translate(0, 8);
+      ctx.scale(1, 0.55);
+      const glowG = ctx.createRadialGradient(0, 0, 2, 0, 0, 48);
+      glowG.addColorStop(0, c.rare ? `rgba(76, 201, 240, ${0.24 * pulse})` : `rgba(255, 210, 90, ${0.22 * pulse})`);
+      glowG.addColorStop(0.55, c.rare ? `rgba(76, 201, 240, ${0.09 * pulse})` : `rgba(255, 195, 70, ${0.08 * pulse})`);
+      glowG.addColorStop(1, 'rgba(255, 195, 70, 0)');
+      ctx.fillStyle = glowG;
+      ctx.beginPath(); ctx.arc(0, 0, 48, 0, Math.PI * 2); ctx.fill();
+      // Pulsing + smoothly rotating ring beneath the chest (zero dots, crisp pickup indicator)
+      const ringR = 30 + Math.sin(t * 5 + c.x) * 2.5;
+      ctx.strokeStyle = c.rare
+        ? `rgba(76, 201, 240, ${0.42 + Math.sin(t * 6) * 0.16})`
+        : `rgba(255, 209, 102, ${0.38 + Math.sin(t * 6) * 0.14})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(0, 0, ringR, 0, Math.PI * 2); ctx.stroke();
+      const rot = t * 2.4 + c.x * 0.01;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = c.rare ? 'rgba(165, 243, 252, 0.85)' : 'rgba(255, 238, 165, 0.85)';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.arc(0, 0, ringR, rot, rot + Math.PI * 0.55); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, ringR, rot + Math.PI, rot + Math.PI * 1.55); ctx.stroke();
+      ctx.restore();
       if (img) this.drawSprite(ctx, img, 0, 14, 62);
-      for (let i = 0; i < 3; i++) {
-        const a = t * 2.4 + i * ((Math.PI * 2) / 3);
-        ctx.fillStyle = '#fff5b8';
-        ctx.beginPath(); ctx.arc(Math.cos(a) * 28, -14 + Math.sin(a) * 14, 2.4 + Math.sin(t * 8 + i) * 1.1, 0, Math.PI * 2); ctx.fill();
-      }
       if (c.progress > 0) {
         ctx.strokeStyle = '#fde047'; ctx.lineWidth = 5;
         ctx.beginPath(); ctx.arc(0, -14, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * c.progress); ctx.stroke();
@@ -1947,8 +1969,8 @@
       ctx.translate(gx, gy);
       if (aimLeft) ctx.scale(-1, 1);
       ctx.rotate(visPitch + kickRot);
-      // Scale weapon visibly larger across nights (relative to feet-scaled hero!)
-      const extraWepScale = Math.min(1.22, (game.weaponScale || 1) / Math.max(1, game.heroScale || 1));
+      // Keep weapon growth proportional to hero so axe/guns feel slightly stronger, never oversized!
+      const extraWepScale = Math.min(1.04, Math.max(0.96, (game.weaponScale || 1) / Math.max(1, game.heroScale || 1)));
       ctx.scale(scaleX * extraWepScale, extraWepScale);
       ctx.translate(recoilX, 0);
 
@@ -1998,24 +2020,9 @@
         if (pr.isBomb) {
           const prog = Math.max(0, Math.min(1, 1 - pr.life / pr.maxLife));
           const arcH = Math.sin(prog * Math.PI) * 86;
-          const tx = pr.tx !== undefined ? pr.tx : pr.x + pr.vx * pr.life;
-          const ty = pr.ty !== undefined ? pr.ty : pr.y + pr.vy * pr.life;
-          const rx = pr.aoeR || 88;
-          const ry = rx * 0.56;
-          // 2.5D Perspective Ground Landing Reticle (elliptical, glowing fill + shrinking lock ring!)
-          ctx.fillStyle = `rgba(255, 95, 25, ${0.08 + prog * 0.14})`;
-          ctx.beginPath(); ctx.ellipse(tx, ty, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = `rgba(255, 130, 35, ${0.42 + prog * 0.48})`; ctx.lineWidth = 2.2;
-          ctx.setLineDash([7, 6]);
-          ctx.beginPath(); ctx.ellipse(tx, ty, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
-          ctx.setLineDash([]);
-          // Shrinking impact lock ring matching exact detonation instant!
-          ctx.strokeStyle = `rgba(255, 224, 102, ${0.45 + prog * 0.5})`; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.ellipse(tx, ty, Math.max(6, rx * (1 - prog * 0.85)), Math.max(3.5, ry * (1 - prog * 0.85)), 0, 0, Math.PI * 2); ctx.stroke();
-          // Ground shadow directly underneath flying cannonball
+          // Clean flying cannonball with subtle ground shadow only (no giant landing reticle circle!)
           ctx.fillStyle = `rgba(0,0,0,${0.36 - prog * 0.08})`;
           ctx.beginPath(); ctx.ellipse(pr.x, pr.y + 4, 13 - prog * 2, 6.5, 0, 0, Math.PI * 2); ctx.fill();
-          // Hand-painted riveted iron cannonball bomb rotating smoothly in flight!
           ctx.translate(pr.x, pr.y - arcH);
           ctx.rotate(prog * Math.PI * 2.2 * (pr.vx >= 0 ? 1 : -1));
           if (bombImg) {
@@ -2102,7 +2109,7 @@
       ctx.drawImage(tex.warmGlow, -lr * 0.85, -lr * 0.85, lr * 1.7, lr * 1.7);
       for (const pad of game.world.pads) {
         if (pad.building && pad.building.type === 'brazier') {
-          const br = 96 + pad.building.level * 22;
+          const br = 96 + Math.min(pad.building.level, 10) * 10;
           ctx.globalAlpha = 0.08 + game.darkness * 0.11;
           ctx.drawImage(tex.warmGlow, pad.x - br, pad.y - br, br * 2, br * 2);
         }
@@ -2151,7 +2158,7 @@
       punch(game.player.x, game.player.y, lanternR);
       for (const pad of game.world.pads) {
         if (!pad.building) continue;
-        if (pad.building.type === 'brazier') punch(pad.x, pad.y, 152 + pad.building.level * 40 + game.runMods.lanternBonus * 0.5);
+        if (pad.building.type === 'brazier') punch(pad.x, pad.y, 152 + Math.min(pad.building.level, 10) * 16 + game.runMods.lanternBonus * 0.5);
         else if (pad.building.type === 'shrine') punch(pad.x, pad.y, 98);
       }
       for (const c of game.chests) punch(c.x, c.y, 88 + Math.sin(game.time * 5) * 10);
@@ -2176,8 +2183,12 @@
         ctx.globalAlpha = 1;
       }
       for (const c of game.chests) {
-        ctx.fillStyle = `rgba(255, 224, 120, ${0.32 + Math.sin(t * 6) * 0.24})`;
-        ctx.beginPath(); ctx.arc(c.x, c.y - 12, 9 + Math.sin(t * 7) * 2.5, 0, Math.PI * 2); ctx.fill();
+        // Soft feathered radial shimmer instead of a hard yellow dot on the chest lock!
+        const gg = ctx.createRadialGradient(c.x, c.y - 10, 1, c.x, c.y - 10, 26);
+        gg.addColorStop(0, `rgba(255, 224, 130, ${0.22 + Math.sin(t * 4.5) * 0.08})`);
+        gg.addColorStop(1, 'rgba(255, 210, 90, 0)');
+        ctx.fillStyle = gg;
+        ctx.beginPath(); ctx.arc(c.x, c.y - 10, 26, 0, Math.PI * 2); ctx.fill();
       }
     }
 
@@ -2230,21 +2241,33 @@
     }
 
     drawFlare(ctx, fl, t) {
-      const pulse = 0.75 + Math.sin(t * 7 + fl.pulse) * 0.25;
+      const pulse = 0.85 + Math.sin(t * 4.8 + fl.pulse) * 0.15;
       ctx.save();
-      // Rising vertical golden beacon beam
-      const bg = ctx.createLinearGradient(fl.x, fl.y, fl.x, fl.y - 160);
-      bg.addColorStop(0, `rgba(255, 224, 102, ${0.42 * pulse})`);
-      bg.addColorStop(1, 'rgba(255, 160, 0, 0)');
-      ctx.fillStyle = bg;
-      ctx.fillRect(fl.x - 12, fl.y - 160, 24, 160);
-      // Pulsing ring around drop spot
-      ctx.strokeStyle = `rgba(255, 224, 102, ${0.75 * pulse})`;
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(fl.x, fl.y + 4, 28 * pulse + 6, 15 * pulse + 3, 0, 0, Math.PI * 2); ctx.stroke();
+      // Soft feathered elliptical ground glow (zero hard circular edge, zero ring, zero dots!)
+      ctx.save();
+      ctx.translate(fl.x, fl.y + 6);
+      ctx.scale(1, 0.55);
+      const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, 44);
+      halo.addColorStop(0, `rgba(255, 220, 100, ${0.25 * pulse})`);
+      halo.addColorStop(0.55, `rgba(255, 195, 70, ${0.09 * pulse})`);
+      halo.addColorStop(1, 'rgba(255, 180, 50, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(0, 0, 44, 0, Math.PI * 2); ctx.fill();
+      // Pulsing + smoothly rotating ring beneath the bonus crate
+      const ringR = 26 * pulse + 4;
+      ctx.strokeStyle = `rgba(255, 224, 102, ${0.42 * pulse})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(0, 0, ringR, 0, Math.PI * 2); ctx.stroke();
+      const rot = t * 2.6 + fl.pulse;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255, 242, 175, 0.88)';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.arc(0, 0, ringR, rot, rot + Math.PI * 0.55); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, ringR, rot + Math.PI, rot + Math.PI * 1.55); ctx.stroke();
+      ctx.restore();
       const crateImg = Sprites.get('crate') || Sprites.get('chest');
       if (crateImg) this.drawSprite(ctx, crateImg, fl.x, fl.y + 10, 48);
-      this.drawMiniBar(ctx, fl.x, fl.y - 44, 38, 5.5, fl.life / fl.maxLife, '#ffe066');
+      this.drawMiniBar(ctx, fl.x, fl.y - 40, 38, 5.5, fl.life / fl.maxLife, '#ffe066');
       ctx.restore();
     }
 
@@ -2273,16 +2296,26 @@
 
     drawScreenAtmosphere(ctx, game) {
       const w = this.width, h = this.height;
-      // Red danger vignette on low FIRE OR low PLAYER HP (< 30%)!
-      const lowFire = game.fireFuel < 26;
+      const maxF = game.maxFireFuel || CONFIG.FIRE_MAX_FUEL;
+      const firePctNow = game.fireFuel / maxF;
+      // Red danger vignette on low FIRE (< 26%) OR low PLAYER HP (< 30%)!
+      const lowFire = firePctNow < 0.26;
       const lowHp = (game.player.hp / game.player.maxHp) < 0.3;
       if (game.screenState === 'playing' && (lowFire || lowHp)) {
-        const sev = Math.max(lowFire ? (1 - game.fireFuel / 26) : 0, lowHp ? (1 - (game.player.hp / game.player.maxHp) / 0.3) : 0);
+        const sev = Math.max(lowFire ? (1 - firePctNow / 0.26) : 0, lowHp ? (1 - (game.player.hp / game.player.maxHp) / 0.3) : 0);
         const pulse = (0.28 + Math.sin(game.time * 7.8) * 0.22) * sev;
         const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.24, w / 2, h / 2, Math.max(w, h) * 0.68);
         vg.addColorStop(0, 'rgba(200, 0, 20, 0)');
         vg.addColorStop(1, `rgba(190, 12, 28, ${pulse})`);
         ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+      }
+      // Subtle golden sunrise anticipation glow during the final 5 seconds of a night!
+      if (game.screenState === 'playing' && game.phase === 'night' && game.phaseTimer <= 5 && game.phaseTimer > 0) {
+        const p5 = 1 - game.phaseTimer / 5;
+        const sg = ctx.createLinearGradient(0, 0, 0, h * 0.55);
+        sg.addColorStop(0, `rgba(255, 210, 90, ${p5 * 0.24})`);
+        sg.addColorStop(1, 'rgba(255, 160, 40, 0)');
+        ctx.fillStyle = sg; ctx.fillRect(0, 0, w, h * 0.55);
       }
       // Subtle Blood Moon crimson top halo
       if (game.phase === 'night' && game.currentEvent && game.currentEvent.id === 'blood') {
