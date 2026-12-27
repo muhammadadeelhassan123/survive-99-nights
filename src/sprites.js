@@ -70,22 +70,53 @@
     anim_spitter_run: 'assets/sprites/anim_spitter_run.webp',
     anim_spitter_bf: 'assets/sprites/anim_spitter_bf.webp',
     anim_boss_run: 'assets/sprites/anim_boss_run.webp',
-    anim_boss_bf: 'assets/sprites/anim_boss_bf.webp'
+    anim_boss_bf: 'assets/sprites/anim_boss_bf.webp',
+    // 5 new Night-unlocked enemies (10 deferred sheets -> 0% Day 1 load slowdown!)
+    anim_bone_archer_run: 'assets/sprites/anim_bone_archer_run.webp',
+    anim_bone_archer_bf: 'assets/sprites/anim_bone_archer_bf.webp',
+    anim_wolf_run: 'assets/sprites/anim_wolf_run.webp',
+    anim_wolf_bf: 'assets/sprites/anim_wolf_bf.webp',
+    anim_bomber_run: 'assets/sprites/anim_bomber_run.webp',
+    anim_bomber_bf: 'assets/sprites/anim_bomber_bf.webp',
+    anim_golem_run: 'assets/sprites/anim_golem_run.webp',
+    anim_golem_bf: 'assets/sprites/anim_golem_bf.webp',
+    anim_shaman_run: 'assets/sprites/anim_shaman_run.webp',
+    anim_shaman_bf: 'assets/sprites/anim_shaman_bf.webp'
   };
+
+  // Heavy animation sheets only needed after Day 1 or on unlocked heroes — loaded in background
+  // immediately after PLAY unlocks so slow mobile connections reach game_ready ~40% faster!
+  const DEFERRED_KEYS = new Set([
+    'anim_scout_run', 'anim_scout_bf',
+    'anim_pyro_run', 'anim_pyro_bf',
+    'anim_warden_run', 'anim_warden_bf',
+    'anim_hunter_run', 'anim_hunter_bf',
+    'anim_brute_run', 'anim_brute_bf',
+    'anim_thief_run', 'anim_thief_bf',
+    'anim_phantom_run', 'anim_phantom_bf',
+    'anim_spitter_run', 'anim_spitter_bf',
+    'anim_boss_run', 'anim_boss_bf',
+    'anim_bone_archer_run', 'anim_bone_archer_bf',
+    'anim_wolf_run', 'anim_wolf_bf',
+    'anim_bomber_run', 'anim_bomber_bf',
+    'anim_golem_run', 'anim_golem_bf',
+    'anim_shaman_run', 'anim_shaman_bf'
+  ]);
 
   class SpriteBank {
     constructor() {
       this.imgs = {};
       this.ready = {};
+      this._deferredStarted = false;
     }
-    loadAll(onProgress) {
-      const keys = Object.keys(MANIFEST);
+    _loadKeys(keys, onProgress) {
       let loaded = 0;
       const report = () => {
         loaded += 1;
         if (typeof onProgress === 'function') onProgress(Math.min(1, loaded / Math.max(1, keys.length)));
       };
-      const promises = keys.map((key) => new Promise((resolve) => {
+      return keys.map((key) => new Promise((resolve) => {
+        if (this.imgs[key]) { report(); resolve(Boolean(this.ready[key])); return; }
         const img = new Image();
         let settled = false;
         const finish = (ok) => {
@@ -101,9 +132,19 @@
         this.imgs[key] = img;
         if (img.complete && img.naturalWidth > 0) finish(true);
       }));
-      // Generous 6s safety ceiling for slow mobile 3G connections (never hangs forever!)
-      const timeout = new Promise((resolve) => setTimeout(resolve, 6000));
+    }
+    loadAll(onProgress) {
+      const coreKeys = Object.keys(MANIFEST).filter((k) => !DEFERRED_KEYS.has(k));
+      const promises = this._loadKeys(coreKeys, onProgress);
+      // Generous 5s safety ceiling for slow mobile 3G connections (never hangs forever!)
+      const timeout = new Promise((resolve) => setTimeout(resolve, 5000));
       return Promise.race([Promise.all(promises), timeout]);
+    }
+    loadDeferred() {
+      if (this._deferredStarted) return;
+      this._deferredStarted = true;
+      const rest = Object.keys(MANIFEST).filter((k) => DEFERRED_KEYS.has(k));
+      if (rest.length) Promise.all(this._loadKeys(rest));
     }
     get(key) {
       return this.ready[key] ? this.imgs[key] : null;

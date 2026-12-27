@@ -32,6 +32,7 @@ body {
   overscroll-behavior: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
+  user-select: none;
 }
 
 #game-canvas {
@@ -388,6 +389,83 @@ body {
   border-color: #ca8a04;
 }
 
+button.cur-pill {
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+button.cur-pill:active {
+  transform: scale(0.95);
+}
+
+.cur-pill.gift-pill {
+  color: #fff3b0;
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, rgba(168, 92, 16, 0.92), rgba(92, 42, 8, 0.94));
+}
+
+.cur-pill.gift-pill.ready {
+  animation: giftShake 2.6s ease-in-out infinite;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.5);
+}
+
+.cur-pill.gift-pill.ready svg {
+  animation: giftIconWiggle 1.4s ease-in-out infinite;
+}
+
+.cur-pill.gift-pill.calm {
+  color: #fed7aa;
+  border-color: #78350f;
+  background: rgba(30, 20, 14, 0.86);
+  animation: none;
+  box-shadow: none;
+}
+
+@keyframes giftShake {
+  0%, 72%, 100% { transform: scale(1) rotate(0deg); }
+  76% { transform: scale(1.06) rotate(-3deg); }
+  82% { transform: scale(1.06) rotate(3deg); }
+  88% { transform: scale(1.04) rotate(-2deg); }
+  94% { transform: scale(1.02) rotate(1.5deg); }
+}
+
+@keyframes giftIconWiggle {
+  0%, 60%, 100% { transform: rotate(0deg) scale(1); }
+  68% { transform: rotate(-14deg) scale(1.12); }
+  76% { transform: rotate(12deg) scale(1.12); }
+  84% { transform: rotate(-8deg) scale(1.06); }
+}
+
+.cur-pill.bank-pop {
+  animation: bankPop 0.45s ease;
+}
+
+@keyframes bankPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.24); filter: brightness(1.35); }
+  100% { transform: scale(1); }
+}
+
+.build-item.free-ad {
+  border-color: #10b981 !important;
+  background: linear-gradient(180deg, rgba(16, 102, 74, 0.94), rgba(9, 54, 40, 0.96)) !important;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
+}
+
+.build-item.free-ad em {
+  color: #fef08a !important;
+}
+
+.btn-play:not(:disabled) {
+  animation: playCtaPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes playCtaPulse {
+  0%, 100% { box-shadow: 0 6px 0 #92400e, 0 12px 28px rgba(0, 0, 0, 0.48), 0 0 0 0 rgba(251, 191, 36, 0.42); }
+  50% { box-shadow: 0 6px 0 #92400e, 0 12px 30px rgba(0, 0, 0, 0.48), 0 0 18px 4px rgba(251, 191, 36, 0.32); }
+}
+
 .title-top-actions {
   display: flex;
   gap: 8px;
@@ -430,6 +508,7 @@ body {
   z-index: 2;
   display: flex;
   flex-direction: column;
+  margin-top: 4.5vh;
   align-items: center;
   width: 100%;
   margin-top: -1vh;
@@ -1185,7 +1264,7 @@ body.has-boss .event-banner {
 }
 
 body.drawer-open .toast {
-  bottom: 138px;
+  bottom: 174px;
 }
 
 /* ==================== BOTTOM CONTROLS, WEAPON SWITCH & KEYCAPS ==================== */
@@ -1285,6 +1364,19 @@ body.drawer-open .toast {
 
 body.has-touch .joy-zone {
   display: grid;
+}
+
+body.has-touch .weapon-bar {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 84px);
+  left: auto;
+  z-index: 12;
+}
+
+body.has-touch .wep-btn .keycap,
+body.has-touch .act-btn .keycap {
+  display: none;
 }
 
 .joy-knob {
@@ -1485,10 +1577,36 @@ body.has-touch .joy-zone {
   flex: 1;
 }
 
+.build-drawer.has-8 {
+  width: min(94vw, 608px);
+  padding: 9px 9px 10px;
+}
+
 .build-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 6px;
+}
+
+.build-grid.cols-8 {
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+
+.build-grid.cols-8 .build-item {
+  padding: 6px 2px;
+}
+
+.build-grid.cols-8 .build-item strong {
+  font-size: 9px;
+}
+
+.build-grid.cols-8 .build-item small {
+  font-size: 7.5px;
+}
+
+.build-grid.cols-8 .build-item em {
+  font-size: 8px;
 }
 
 .build-item {
@@ -2320,7 +2438,7 @@ kbd {
   .cur-pill svg { width: 14px; height: 14px; }
   .title-top-actions .icon-btn { width: 34px; height: 34px; border-radius: 10px; }
   .title-top-actions .icon-btn svg { width: 18px; height: 18px; }
-  .title-center { margin-top: -1vh; margin-bottom: auto; }
+  .title-center { margin-top: 5vh; margin-bottom: auto; }
   .title-logo { width: min(56vw, 310px); max-height: 30vh; }
   .title-bottom { width: min(36vw, 270px); gap: 6px; margin-bottom: 0; }
   .btn-play { padding: 11px 18px; border-radius: 13px; font-size: 18px; letter-spacing: 0.12em; }
@@ -2384,6 +2502,7 @@ kbd {
   body.has-boss .event-banner { top: 72px; }
 
   .weapon-bar { gap: 4px; padding: 4px; border-radius: 12px; border-width: 1.5px; }
+  body.has-touch .weapon-bar { right: 10px; bottom: 68px; }
   .wep-btn { width: 52px; height: 46px; border-radius: 9px; padding: 9px 3px 3px; font-size: 7.5px; }
   .wep-img { width: 36px; height: 18px; }
   .action-cluster { gap: 6px; }
@@ -2397,6 +2516,7 @@ kbd {
     bottom: 66px; width: min(86vw, 500px);
     padding: 7px 10px 8px; border-radius: 14px; border-width: 2px;
   }
+  .build-drawer.has-8 { width: min(92vw, 560px); }
   .build-head { margin-bottom: 5px; font-size: 10.5px; }
   .bh-thumb { width: 20px; height: 20px; }
   .build-close { width: 24px; height: 24px; border-radius: 7px; }
@@ -2411,7 +2531,7 @@ kbd {
   .build-item small { font-size: 7px; }
   .build-item em { font-size: 7.5px; }
   .toast { bottom: 68px; font-size: 10.5px; padding: 6px 14px; max-width: 60vw; }
-  body.drawer-open .toast { bottom: 162px; }
+  body.drawer-open .toast { bottom: 184px; }
 
   /* Compact modals so popups never overwhelm CrazyGames' shorter iframe height */
   .modal-box { width: min(88vw, 500px); max-height: 90dvh; padding: 14px 16px 14px; border-radius: 16px; border-width: 2px; }
@@ -2497,7 +2617,7 @@ kbd {
   }
 
   .title-center {
-    margin-top: 0;
+    margin-top: 6vh;
     margin-bottom: auto;
     width: 100%;
   }
@@ -2529,16 +2649,19 @@ kbd {
     grid-template-columns: 1fr;
   }
 
-  .build-grid {
+  .build-grid,
+  .build-grid.cols-8 {
     grid-template-columns: repeat(4, 1fr);
   }
 
-  .build-drawer {
+  .build-drawer,
+  .build-drawer.has-8 {
     width: 96vw;
     bottom: 8px;
     max-height: 44dvh;
     overflow-y: auto;
   }
+  body.drawer-open .toast { bottom: calc(44dvh + 10px); }
 
   /* Ultra-compact mobile top HUD: leaves huge clear forest & campfire view! */
   .hud {
@@ -2671,11 +2794,9 @@ kbd {
     height: 11.5px;
   }
 
-  /* Small devices: JOYSTICK controller ON TOP, GUN PICKER boxes cleanly BELOW it! */
+  /* Small devices: JOYSTICK bottom-left ONLY, GUN PICKER neatly RIGHT side above 2x2 action cluster! */
   .hud-bottom-left {
-    flex-direction: column-reverse;
     align-items: flex-start;
-    gap: 7px;
   }
 
   .joy-zone {
@@ -2688,19 +2809,25 @@ kbd {
     height: 38px;
   }
 
-  .weapon-bar {
+  .weapon-bar,
+  body.has-touch .weapon-bar {
+    position: fixed;
+    right: max(8px, env(safe-area-inset-right));
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 130px);
+    left: auto;
+    z-index: 12;
     gap: 4px;
     padding: 4px;
     border-radius: 13px;
   }
 
   .wep-btn {
-    width: 52px;
-    height: 44px;
+    width: 48px;
+    height: 40px;
     border-radius: 9px;
     padding: 4px 2px 3px;
     gap: 2px;
-    font-size: 7px;
+    font-size: 6.5px;
   }
 
   .wep-img {
@@ -2862,6 +2989,7 @@ kbd {
   .title-top-actions .icon-btn { width: 28px; height: 28px; border-radius: 8px; }
   .title-top-actions .icon-btn svg { width: 15px; height: 15px; }
   .title-logo { width: min(44vw, 220px); max-height: 36vh; }
+  .title-center { margin-top: 4.5vh; }
   .title-bottom { width: min(34vw, 210px); gap: 4px; }
   .btn-play { padding: 7px 12px; font-size: 14px; border-radius: 10px; }
   .title-sub-btns { gap: 4px; }
@@ -2955,7 +3083,8 @@ kbd {
   .joy-knob { width: 28px; height: 28px; }
 
   /* Bottom-RIGHT: compact GUN PICKER row neatly ABOVE compact STOKE|HEAL|BUILD|DASH row! */
-  .weapon-bar {
+  .weapon-bar,
+  body.has-touch .weapon-bar {
     position: fixed;
     right: max(8px, env(safe-area-inset-right));
     bottom: 54px;
@@ -3000,6 +3129,9 @@ kbd {
     max-height: 78dvh;
     overflow-y: auto;
   }
+  .build-drawer.has-8 { width: min(70vw, 430px); }
+  .build-grid.cols-8 { grid-template-columns: repeat(4, 1fr); }
+  body.drawer-open .toast { bottom: auto; top: 68px; }
   .toast {
     bottom: 10px;
     font-size: 8.5px;

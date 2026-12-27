@@ -46,6 +46,19 @@
 
       this.questIdx = 0;
       this.questProg = 0;
+      this.mapScale = 1;
+      this.currentPlayableRadius = CONFIG.PLAYABLE_RADIUS;
+      this.currentWorldRadius = CONFIG.WORLD_RADIUS;
+      this.heroScale = 1;
+      this.weaponScale = 1;
+      this.powerTier = 0;
+      this.bounty = null;
+      this.bountyProg = 0;
+      this.bountyDone = false;
+      this.feverTimer = 0;
+      this.turboTimer = 0;
+      this.flareTimer = 34;
+      this.flares = [];
 
       this.camX = 0; this.camY = 0;
       this.trauma = 0; this.shakeDirX = 0; this.shakeDirY = 0;
@@ -98,7 +111,7 @@
         kills: 0, chests: 0, built: 0, score: 0, displayScore: 0,
         combo: 0, comboTimer: 0, revived: false, doubled: false,
         bossDefeated: false, soulKills: 0, treesChopped: 0,
-        earnedCoins: 0, earnedGems: 0
+        earnedCoins: 0, earnedGems: 0, freeTowerUsed: false
       };
     }
 
@@ -308,9 +321,27 @@
 
       this.resources = { wood: 5, stone: 3, berries: 1, coins: 0, gems: 0 };
       this.runStats = this.makeInitialRunStats();
+      this.runElapsedSec = 0;
+      SDK.resetPerfWindow();
 
       this.questIdx = 0;
       this.questProg = 0;
+      this.mapScale = 1;
+      this.currentPlayableRadius = CONFIG.PLAYABLE_RADIUS;
+      this.currentWorldRadius = CONFIG.WORLD_RADIUS;
+      this.heroScale = 1;
+      this.weaponScale = 1;
+      this.powerTier = 0;
+      this.bounty = null;
+      this.bountyProg = 0;
+      this.bountyDone = false;
+      this.feverTimer = 0;
+      this.turboTimer = 0;
+      this.flareTimer = 34;
+      this.flares = [];
+      for (const rt of this.world.rimTrees) {
+        if (rt.baseX !== undefined) { rt.x = rt.baseX; rt.y = rt.baseY; }
+      }
 
       const sentLvl = this.save.upgrades.sentinel || 0;
       if (sentLvl >= 1) this.placeStructure(this.world.pads[2], 'brazier', true);
@@ -331,9 +362,10 @@
       this.ui.syncWeaponBar?.(this.currentWeapon);
       this.ui.syncHud(this);
       this.lastFrame = performance.now();
-      this.showBanner('DAY 1 — GATHER & FORTIFY', '#ffd166', 2.6);
+      this.showBanner('DAY 1 — GATHER & BUILD', '#ffd166', 2.6);
       SDK.gameReady();
       SDK.gameplayStart();
+      SDK.track('progression_started', { step_id: 'day1_chop', step_index: 1, hero_id: this.hero.id });
     }
 
     selectWeapon(id) {
@@ -396,11 +428,146 @@
         Audio.questDone();
         this.ui.showToast(`Quest Complete: ${cur.title} (+${cur.rewardCoins}G)`);
         this.addFloatText(this.player.x, this.player.y - 36, `+${cur.rewardCoins}G`, '#ffd166', 17);
+        const stepMap = { chop: 'day1_chop', stoke: 'day1_stoke', build: 'day1_build', survive: 'night_1' };
+        if (cur.id !== 'survive') {
+          SDK.track('progression_completed', { step_id: stepMap[cur.id] || cur.id, step_index: this.questIdx, duration_sec: Math.round(this.runElapsedSec || 0) });
+        }
+        const nextQ = CONFIG.ONBOARDING_QUESTS[this.questIdx];
+        if (nextQ && nextQ.id !== 'survive') {
+          SDK.track('progression_started', { step_id: stepMap[nextQ.id] || nextQ.id, step_index: this.questIdx + 1 });
+        } else if (this.questIdx === CONFIG.ONBOARDING_QUESTS.length) {
+          SDK.track('tutorial_completed', { duration_sec: Math.round(this.runElapsedSec || 0) });
+        }
       }
     }
 
     showBanner(text, color = '#ffd166', dur = 2.4) {
       this.ui.showBanner(text, color, dur);
+    }
+
+    getDefenseScale() {
+      let power = 0;
+      for (const pad of this.world.pads) {
+        const b = pad.building;
+        if (!b) continue;
+        if (b.type === 'turret') power += 1 + (b.level - 1) * 0.45;
+        else if (b.type === 'mortar') power += 1.15 + (b.level - 1) * 0.5;
+      }
+      const extra = Math.max(0, power - 1);
+      return {
+        power,
+        hpMult: 1 + Math.min(1.15, extra * 0.14),
+        speedMult: 1 + Math.min(0.28, extra * 0.045)
+      };
+    }
+
+    applyNightProgression() {
+      const prevScale = this.mapScale || 1;
+      this.mapScale = Math.min(1.48, Number((1 + Math.max(0, this.night - 1) * 0.06).toFixed(3)));
+      this.currentPlayableRadius = Math.round(CONFIG.PLAYABLE_RADIUS * this.mapScale);
+      this.currentWorldRadius = Math.round(CONFIG.WORLD_RADIUS * this.mapScale);
+      if (this.mapScale > prevScale + 0.001) {
+        for (const rt of this.world.rimTrees) {
+          if (rt.baseX !== undefined) {
+            rt.x = rt.baseX * this.mapScale;
+            rt.y = rt.baseY * this.mapScale;
+          }
+        }
+        const innerR = Math.round(CONFIG.PLAYABLE_RADIUS * prevScale) + 12;
+        const outerR = this.currentPlayableRadius - 48;
+        if (outerR > innerR + 10) {
+          for (let i = 0; i < 3; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const d = Entities.randRange(innerR, outerR);
+            this.world.trees.push({
+              x: Math.cos(a) * d, y: Math.sin(a) * d, r: 22,
+              scale: Entities.randRange(0.95, 1.24), spawnScale: 0.2,
+              hp: 3, maxHp: 3, kind: i === 0 ? 'autumn' : 'pine',
+              swayOffset: Math.random() * Math.PI * 2, hitShake: 0, regrowTimer: 0, alive: true
+            });
+          }
+          const ra = Math.random() * Math.PI * 2;
+          const rd = Entities.randRange(innerR, outerR);
+          this.world.rocks.push({
+            x: Math.cos(ra) * rd, y: Math.sin(ra) * rd, r: 22,
+            hp: 3, maxHp: 3, goldVein: true, hitShake: 0, regrowTimer: 0, alive: true, spawnScale: 0.2
+          });
+        }
+      }
+      this.heroScale = Math.min(1.28, Number((1 + Math.max(0, this.night - 1) * 0.032).toFixed(3)));
+      this.weaponScale = Math.min(1.42, Number((1 + Math.max(0, this.night - 1) * 0.05).toFixed(3)));
+      const newTier = this.night >= 9 ? 3 : this.night >= 6 ? 2 : this.night >= 3 ? 1 : 0;
+      const evolved = newTier > (this.powerTier || 0);
+      this.powerTier = newTier;
+      if (this.night >= 2 && CONFIG.NIGHT_BOUNTIES && CONFIG.NIGHT_BOUNTIES.length) {
+        this.bounty = CONFIG.NIGHT_BOUNTIES[(this.night - 2) % CONFIG.NIGHT_BOUNTIES.length];
+        this.bountyProg = 0;
+        this.bountyDone = false;
+      }
+      return evolved;
+    }
+
+    advanceBounty(kind, amt = 1) {
+      if (!this.bounty || this.bountyDone || this.bounty.id !== kind) return;
+      this.bountyProg += amt;
+      if (this.bountyProg >= this.bounty.target) {
+        this.bountyDone = true;
+        this.bountyProg = this.bounty.target;
+        const g = this.bounty.rewardCoins || 0;
+        const gm = this.bounty.rewardGems || 0;
+        if (g > 0) this.addCoins(g, this.player.x, this.player.y - 18);
+        if (gm > 0) {
+          this.resources.gems += gm;
+          this.runStats.earnedGems += gm;
+        }
+        this.gainScore(110, this.player.x, this.player.y - 34, '+110 BOUNTY');
+        this.syncLiveProgress(true);
+        Audio.questDone();
+        this.ui.showToast(`Bounty Done: ${this.bounty.title} (+${g}G${gm ? ` +${gm} Gem` : ''})`);
+      }
+    }
+
+    spawnSupplyFlare() {
+      const maxD = Math.max(360, this.currentPlayableRadius - 95);
+      const a = Math.random() * Math.PI * 2;
+      const d = Entities.randRange(295, Math.min(maxD, 620));
+      this.flares.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, life: 24, maxLife: 24, pulse: 0 });
+      this.showBanner('BONUS CRATE! (24s)', '#ffe066', 2.4);
+    }
+
+    updateBuffs(dt) {
+      if (this.feverTimer > 0) this.feverTimer = Math.max(0, this.feverTimer - dt);
+      if (this.turboTimer > 0) this.turboTimer = Math.max(0, this.turboTimer - dt);
+    }
+
+    updateFlares(dt) {
+      if (this.night >= 2 && this.phase !== 'dawn') {
+        this.flareTimer -= dt;
+        if (this.flareTimer <= 0 && this.flares.length === 0) {
+          this.flareTimer = 38;
+          this.spawnSupplyFlare();
+        }
+      }
+      for (let i = this.flares.length - 1; i >= 0; i--) {
+        const fl = this.flares[i];
+        fl.life -= dt;
+        fl.pulse += dt * 5;
+        if (Math.hypot(this.player.x - fl.x, this.player.y - fl.y) < 54) {
+          this.flares.splice(i, 1);
+          this.turboTimer = 10.0;
+          this.addCoins(25 + this.night * 4, fl.x, fl.y - 16);
+          this.resources.wood = Math.min(CONFIG.MAX_WOOD, this.resources.wood + 5);
+          this.resources.stone = Math.min(CONFIG.MAX_STONE, this.resources.stone + 3);
+          this.resources.gems += 1;
+          this.runStats.earnedGems += 1;
+          this.spawnShockwave(fl.x, fl.y, 130, '#ffe066');
+          this.syncLiveProgress(true);
+          Audio.chestOpen();
+          this.showBanner('POWER BOOST! (10s) +1 GEM', '#ffe066', 2.6);
+          continue;
+        }
+        if (fl.life <= 0) this.flares.splice(i, 1);
+      }
     }
 
     syncLiveProgress(forceSave = false) {
@@ -446,6 +613,7 @@
       this.joyVec = { x: 0, y: 0, active: false };
       this.ui.closeBuildDrawer();
       this.ui.openPause();
+      SDK.resetPerfWindow();
       SDK.gameplayStop();
     }
 
@@ -461,8 +629,13 @@
     returnToTitle() {
       const fromGameOver = this.screenState === 'gameover' && !this.runStats.revived;
       if (this._runActive) {
+        SDK.flushPerfSample(true);
+        const stepId = this.night <= 10 ? `night_${this.night}` : 'night_10_plus';
+        SDK.track('progression_abandoned', { step_id: stepId, step_index: this.night, phase: this.phase, quest_idx: this.questIdx, duration_sec: Math.round(this.runElapsedSec || 0) });
         this.syncLiveProgress(true);
         this._runActive = false;
+      } else {
+        SDK.resetPerfWindow();
       }
       this.screenState = 'title';
       this.modalType = null;
@@ -476,10 +649,14 @@
 
     startLoop() {
       this.lastFrame = performance.now();
+      let prevPerfNow = 0;
       const tick = (now) => {
+        const rawMs = prevPerfNow > 0 ? (now - prevPerfNow) : 0;
         const dt = Math.min(Math.max((now - this.lastFrame) / 1000, 0), 0.05);
         this.lastFrame = now;
-        if (this.screenState === 'playing') {
+        if (this.screenState === 'playing' && !document.hidden) {
+          if (rawMs > 0) SDK.recordPerfFrame(rawMs);
+          prevPerfNow = now;
           this.trauma = Math.max(0, this.trauma - dt * 2.1);
           // ALWAYS update VFX/shockwaves/orbs even during hitstop so impacts feel crisp, NEVER frozen!
           this.updateVfx(dt);
@@ -500,6 +677,8 @@
             this.lastHudSync = now;
           }
         } else {
+          prevPerfNow = 0;
+          SDK.resetPerfWindow();
           this.time += dt * 0.65;
           if (this.screenState !== 'title') this.renderer.render(this);
         }
@@ -510,6 +689,7 @@
 
     update(dt) {
       this.time += dt;
+      this.runElapsedSec = (this.runElapsedSec || 0) + dt;
       this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2.5);
       this.dawnFlash = Math.max(0, this.dawnFlash - dt * 1.4);
       if (this.actionCooldown > 0) this.actionCooldown -= dt;
@@ -526,6 +706,7 @@
       Audio.playCrackle(Math.max(0.2, this.fireFuel / CONFIG.FIRE_MAX_FUEL));
 
       this.updateCycle(dt);
+      this.updateBuffs(dt);
       this.updatePlayer(dt);
       this.updateCampfire(dt);
       this.updateBuildings(dt);
@@ -534,8 +715,9 @@
       this.updateProjectiles(dt);
       this.updateDrops(dt);
       this.updateChests(dt);
+      this.updateFlares(dt);
 
-      const camClamp = 470;
+      const camClamp = Math.max(470, (this.currentPlayableRadius || CONFIG.PLAYABLE_RADIUS) - 290);
       const targetCamX = Math.max(-camClamp, Math.min(camClamp, this.player.x * 0.7));
       const targetCamY = Math.max(-camClamp, Math.min(camClamp, this.player.y * 0.7));
       this.camX += (targetCamX - this.camX) * Math.min(1, dt * 6);
@@ -598,6 +780,7 @@
           if (this.currentEvent.id === 'blood') { Audio.bloodMoon(); this.addTrauma(0.5); }
           else if (this.currentEvent.id === 'boss') { Audio.bossRoar(); this.addTrauma(0.85); this.spawnBoss(); }
           else this.showBanner(`SURVIVE NIGHT ${this.night}!`, this.currentEvent.color, 2.0);
+          SDK.track('progression_started', { step_id: this.night <= 10 ? `night_${this.night}` : 'night_10_plus', step_index: this.night, event_id: this.currentEvent.id });
           if (this.chests.length < 2) {
             const a = Math.random() * Math.PI * 2;
             const d = Entities.randRange(320, 490);
@@ -619,7 +802,7 @@
         const a = Math.random() * Math.PI * 2;
         const d = Entities.randRange(335, 560);
         this.spawnChest(Math.cos(a) * d, Math.sin(a) * d, Math.random() < 0.22 + this.runMods.relicLuck);
-        this.showBanner('MYSTERY CHEST SPOTTED!', '#ffd166', 2.2);
+        this.showBanner('CHEST FOUND!', '#ffd166', 2.2);
       }
     }
 
@@ -627,7 +810,7 @@
       const a = Math.random() < 0.5 ? 0.2 : Math.PI - 0.2;
       const bx = Math.cos(a) * 290;
       const by = Math.sin(a) * 140;
-      const boss = Entities.createEnemy('boss', bx, by, this.night, this.currentEvent);
+      const boss = Entities.createEnemy('boss', bx, by, this.night, this.currentEvent, this.getDefenseScale());
       this.enemies.push(boss);
       this.spawnShockwave(bx, by, 145, '#ff7b00');
       this.showBanner(`${boss.name} AWAKENS!`, '#ff7b00', 3.0);
@@ -670,7 +853,9 @@
       if (this.night >= 1) { this.checkAch('first_dawn'); this.advanceQuest('survive', 1); }
       if (this.night >= 3) this.checkAch('night_3');
       if (this.night >= 10) this.checkAch('night_10');
-      this.showBanner(`DAWN! +${dawnCoins} COINS`, '#ffe066', 2.2);
+      if (this.fireFuel >= 50) this.advanceBounty('fire', 1);
+      SDK.track('progression_completed', { step_id: this.night <= 10 ? `night_${this.night}` : 'night_10_plus', step_index: this.night, event_id: this.currentEvent.id, fire_pct: Math.round(this.fireFuel), hp_pct: Math.round(100 * this.player.hp / Math.max(1, this.player.maxHp)) });
+      this.showBanner(`MORNING! +${dawnCoins} COINS`, '#ffe066', 2.2);
     }
 
     openDawnDraft() {
@@ -711,7 +896,7 @@
       }
       this.night += 1;
       this.heroLevel = this.night;
-      // Automatic Night-by-Night Hero Power Scaling (keeps hero growing stronger as waves escalate!)
+      const evolved = this.applyNightProgression();
       this.runMods.dmgMult = Number((this.runMods.dmgMult + 0.12).toFixed(3));
       this.player.maxHp += 14;
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 26);
@@ -726,9 +911,12 @@
       this.modalType = null;
       this.lastFrame = performance.now();
       this.ui.closeModal();
-      this.spawnShockwave(this.player.x, this.player.y, 130, '#ffd166');
-      this.addFloatText(this.player.x, this.player.y - 44, `LV.${this.heroLevel} POWER UP!`, '#ffe066', 17);
-      this.showBanner(`DAY ${this.night} · HERO LV.${this.heroLevel} (+12% ATK · +14 HP)`, '#ffd166', 2.8);
+      this.spawnShockwave(this.player.x, this.player.y, 130, evolved ? '#38bdf8' : '#ffd166');
+      this.addFloatText(this.player.x, this.player.y - 44, evolved ? `POWER UP T${this.powerTier}!` : `LV.${this.heroLevel} POWER UP!`, evolved ? '#7cf7e4' : '#ffe066', 17);
+      const msg = evolved
+        ? `POWER UP T${this.powerTier}! BIGGER MAP`
+        : `DAY ${this.night} · LV.${this.heroLevel} · BIGGER MAP`;
+      this.showBanner(msg, evolved ? '#7cf7e4' : '#ffd166', 2.9);
     }
 
     updatePlayer(dt) {
@@ -774,7 +962,8 @@
       const fd = Math.hypot(p.x, p.y);
       const minFireDist = CONFIG.FIRE_RADIUS + p.r;
       if (fd < minFireDist && fd > 0.001) { p.x = (p.x / fd) * minFireDist; p.y = (p.y / fd) * minFireDist; }
-      if (fd > CONFIG.PLAYABLE_RADIUS) { p.x = (p.x / fd) * CONFIG.PLAYABLE_RADIUS; p.y = (p.y / fd) * CONFIG.PLAYABLE_RADIUS; }
+      const playR = this.currentPlayableRadius || CONFIG.PLAYABLE_RADIUS;
+      if (fd > playR) { p.x = (p.x / fd) * playR; p.y = (p.y / fd) * playR; }
 
       // Solid collisions: trees, rocks, crates, ponds & placed non-trap buildings!
       for (const t of this.world.trees) if (t.alive) this.pushOut(p, t.x, t.y, t.r + p.r - 4);
@@ -810,22 +999,7 @@
       }
       if (p.shootFlash > 0) p.shootFlash = Math.max(0, p.shootFlash - dt);
 
-      // Shadow Hunter hero passive: fires feathered arrows cleanly from BOW chest height (p.y - 26)!
-      if (this.hero.stats.rangedArrows && this.playerArrowCd <= 0) {
-        const rTarget = this.findNearestEnemy(p.x, p.y, 290);
-        if (rTarget) {
-          this.playerArrowCd = 0.65;
-          const sy = p.y - 26;
-          const a = Math.atan2((rTarget.y - 14) - sy, rTarget.x - p.x);
-          this.projectiles.push({
-            x: p.x + Math.cos(a) * 20, y: sy + Math.sin(a) * 12,
-            vx: Math.cos(a) * 540, vy: Math.sin(a) * 540,
-            dmg: Math.round(22 * this.runMods.dmgMult), r: 5, life: 0.9, maxLife: 0.9,
-            fromEnemy: false, flaming: false, isArrow: true
-          });
-          Audio.turretShoot();
-        }
-      }
+      // Every hero attacks strictly with the weapon currently held in hand (Axe / Pistol / Shotgun).
 
       if (this.actionCooldown <= 0) {
         if (this.currentWeapon !== 'axe' && nearEnemy && Math.hypot(nearEnemy.x - p.x, nearEnemy.y - p.y) < (this.currentWeapon === 'flintlock' ? 320 : 230)) {
@@ -888,7 +1062,9 @@
 
     performSwing(tx, ty, kind, obj = null) {
       const wep = CONFIG.WEAPONS.find((w) => w.id === this.currentWeapon) || CONFIG.WEAPONS[0];
-      this.actionCooldown = kind === 'combat' ? wep.cooldown : 0.33;
+      const haste = (this.feverTimer > 0 ? 1.35 : 1) * (this.turboTimer > 0 ? 1.35 : 1) * (this.hero.stats.weaponHaste || 1);
+      const buffDmg = (this.turboTimer > 0 ? 1.28 : 1) * (1 + (this.powerTier || 0) * 0.08) * (this.hero.stats.weaponDmgBonus || 1);
+      this.actionCooldown = kind === 'combat' ? (wep.cooldown / haste) : 0.33;
       if (kind === 'combat' && this.currentWeapon !== 'axe') {
         this.player.swingTimer = 0.14;
         this.player.isGatherSwing = false;
@@ -907,8 +1083,8 @@
         const mx = hx + Math.cos(a) * 26, my = hy + Math.sin(a) * 20;
         this.projectiles.push({
           x: mx, y: my, vx: Math.cos(a) * 650, vy: Math.sin(a) * 650,
-          dmg: Math.round(this.hero.stats.attackDmg * wep.dmgMult * this.runMods.dmgMult),
-          r: 4.5, life: 0.65, maxLife: 0.65, fromEnemy: false, flaming: Boolean(this.hero.stats.burnOnHit), isBullet: true
+          dmg: Math.round(this.hero.stats.attackDmg * wep.dmgMult * this.runMods.dmgMult * buffDmg),
+          r: 4.5, life: 0.65, maxLife: 0.65, fromEnemy: false, flaming: Boolean(this.hero.stats.burnOnHit) || this.feverTimer > 0, isBullet: true
         });
         for (let m = 0; m < 5; m++) this.spawnParticle(mx, my, Math.cos(a) * (95 + Math.random() * 90) + (Math.random() - 0.5) * 45, Math.sin(a) * 65 - 12, 0.24, m < 2 ? 4.8 : 3.4, m < 2 ? '#fde047' : 'rgba(215,205,190,0.58)');
         Audio.pistolShot();
@@ -928,7 +1104,7 @@
           const a = baseA + off;
           this.projectiles.push({
             x: mx, y: my, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560,
-            dmg: Math.round(this.hero.stats.attackDmg * wep.dmgMult * this.runMods.dmgMult),
+            dmg: Math.round(this.hero.stats.attackDmg * wep.dmgMult * this.runMods.dmgMult * buffDmg),
             r: 4.2, life: 0.48, maxLife: 0.48, fromEnemy: false, flaming: true, isBullet: true, kb: 18
           });
         });
@@ -940,7 +1116,7 @@
 
       if (kind === 'combat') {
         Audio.swing();
-        const dmg = Math.round(this.hero.stats.attackDmg * this.runMods.dmgMult);
+        const dmg = Math.round(this.hero.stats.attackDmg * this.runMods.dmgMult * buffDmg);
         let hitAny = false;
         for (let i = this.enemies.length - 1; i >= 0; i--) {
           const e = this.enemies[i];
@@ -979,6 +1155,7 @@
           this.gainScore(15, obj.x, obj.y);
           this.runStats.treesChopped += 1;
           this.advanceQuest('chop', 1);
+          this.advanceBounty('wood', 1);
           this.addTrauma(0.2);
         }
       } else if (kind === 'rock' && obj) {
@@ -1129,7 +1306,7 @@
         const spd = 60 + Math.random() * 170;
         this.spawnParticle(pad.x, pad.y, Math.cos(a) * spd, Math.sin(a) * spd - 30, 0.78, 4.8 + Math.random() * 3, i % 3 === 0 ? '#ff7b00' : (i % 2 === 0 ? '#7a5230' : '#4a4f55'));
       }
-      this.showBanner('STRUCTURE DESTROYED!', '#ff4d6d', 1.8);
+      this.showBanner('BUILDING BROKEN!', '#ff4d6d', 1.8);
       if (this.ui.activePad && this.ui.activePad.id === pad.id) this.ui.closeBuildDrawer();
     }
 
@@ -1171,7 +1348,7 @@
 
         if (b.type === 'turret') {
           b.cooldown -= dt;
-          const target = this.findNearestEnemy(pad.x, pad.y, 290 + b.level * 50);
+          const target = this.findNearestEnemy(pad.x, pad.y, 240 + b.level * 35);
           if (target) {
             // Spawn crossbow arrow accurately from the raised upper Watchtower deck (pad.y - 54)!
             const sx = pad.x;
@@ -1190,7 +1367,7 @@
           }
         } else if (b.type === 'mortar') {
           b.cooldown -= dt;
-          const target = this.findNearestEnemy(pad.x, pad.y, 350 + b.level * 50);
+          const target = this.findNearestEnemy(pad.x, pad.y, 280 + b.level * 35);
           if (target) {
             b.angle = Math.atan2(target.y - pad.y, target.x - pad.x);
             if (b.cooldown <= 0) {
@@ -1327,7 +1504,8 @@
       if (this.world.mistClouds) {
         for (const m of this.world.mistClouds) {
           m.x += m.vx * dt;
-          if (m.x > CONFIG.WORLD_RADIUS + 200) m.x = -CONFIG.WORLD_RADIUS - 200;
+          const worldR = this.currentWorldRadius || CONFIG.WORLD_RADIUS;
+      if (m.x > worldR + 200) m.x = -worldR - 200;
         }
       }
       for (const f of this.world.fireflies) {
@@ -1387,7 +1565,7 @@
             e.summonCd = 6.8;
             for (let m = 0; m < 2; m++) {
               const a = Math.random() * Math.PI * 2;
-              this.enemies.push(Entities.createEnemy(m === 0 && this.night >= 5 ? 'brute' : 'stalker', e.x + Math.cos(a) * 60, e.y + Math.sin(a) * 60, this.night, this.currentEvent));
+              this.enemies.push(Entities.createEnemy(m === 0 && this.night >= 5 ? 'brute' : 'stalker', e.x + Math.cos(a) * 60, e.y + Math.sin(a) * 60, this.night, this.currentEvent, this.getDefenseScale()));
             }
             this.addFloatText(e.x, e.y - 54, 'SUMMON!', '#ff9f1c', 17);
           }
@@ -1466,6 +1644,10 @@
         }
 
         if (blockedByPad) {
+          if (e.type === 'bomber') {
+            this.explodeBomber(e);
+            continue;
+          }
           if (!blockedOnArc) this.pushOut(e, blockedByPad.x, blockedByPad.y, blockedBlockR + e.r);
           if (e.attackCd <= 0) {
             const b = blockedByPad.building;
@@ -1477,14 +1659,38 @@
             if (b.type === 'wall') this.damageEnemy(e, 9 + b.level * 6, false);
             if (b.hp <= 0) this.destroyStructure(blockedByPad);
           }
-        } else if (e.type === 'spitter') {
+        } else if (e.type === 'spitter' || e.type === 'bone_archer') {
           e.shootCd -= dt;
           const distTarget = Math.hypot(targetX - e.x, targetY - e.y);
-          if (distTarget > 120 && distTarget < 290 && e.shootCd <= 0) {
-            e.shootCd = 2.3;
+          const rangeMax = e.type === 'bone_archer' ? 320 : 290;
+          if (distTarget > 120 && distTarget < rangeMax && e.shootCd <= 0) {
+            e.shootCd = e.type === 'bone_archer' ? 2.15 : 2.3;
             e.attackTimer = 0.32;
-            this.projectiles.push({ x: e.x, y: e.y, vx: Math.cos(ang) * 215, vy: Math.sin(ang) * 215, dmg: e.dmg, r: 6, life: 2.0, maxLife: 2.0, fromEnemy: true });
+            const pSpd = e.type === 'bone_archer' ? 305 : 215;
+            this.projectiles.push({
+              x: e.x, y: e.y, vx: Math.cos(ang) * pSpd, vy: Math.sin(ang) * pSpd,
+              dmg: e.dmg, r: e.type === 'bone_archer' ? 4.5 : 6, life: 2.0, maxLife: 2.0,
+              fromEnemy: true, isArrow: e.type === 'bone_archer'
+            });
           } else { e.x += Math.cos(ang) * spd * dt; e.y += Math.sin(ang) * spd * dt; }
+        } else if (e.type === 'shaman') {
+          e.healCd -= dt;
+          if (e.healCd <= 0) {
+            e.healCd = 3.8;
+            let healedAny = false;
+            for (const ally of this.enemies) {
+              if (ally === e || ally.hp >= ally.maxHp) continue;
+              if (Math.hypot(ally.x - e.x, ally.y - e.y) < 185) {
+                ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * 0.22));
+                healedAny = true;
+              }
+            }
+            if (healedAny) {
+              this.spawnShockwave(e.x, e.y, 130, '#34d399');
+              this.addFloatText(e.x, e.y - 36, 'HEAL!', '#34d399', 14);
+            }
+          }
+          if (distT > 205) { e.x += Math.cos(ang) * spd * dt; e.y += Math.sin(ang) * spd * dt; }
         } else {
           e.x += Math.cos(ang) * spd * dt; e.y += Math.sin(ang) * spd * dt;
         }
@@ -1514,10 +1720,13 @@
         }
 
         if (Math.hypot(this.player.x - e.x, this.player.y - e.y) < e.r + this.player.r && e.attackCd <= 0) {
+          if (e.type === 'bomber') { this.explodeBomber(e); continue; }
           e.attackCd = 0.85; e.attackTimer = 0.28; this.hurtPlayer(e.dmg);
+          if (e.chillOnHit) this.addFloatText(this.player.x, this.player.y - 46, 'SLOWED!', '#7cf7e4', 13);
         }
 
         if (Math.hypot(e.x, e.y) < CONFIG.FIRE_RADIUS + e.r && e.attackCd <= 0) {
+          if (e.type === 'bomber') { this.explodeBomber(e); continue; }
           e.attackCd = 1.0; e.attackTimer = 0.28;
           this.fireFuel = Math.max(0, this.fireFuel - e.fireDmg);
           this.addTrauma(0.24);
@@ -1526,17 +1735,50 @@
       }
     }
 
+    explodeBomber(e) {
+      const idx = this.enemies.indexOf(e);
+      if (idx === -1) return;
+      this.enemies.splice(idx, 1);
+      Audio.explosion();
+      this.addTrauma(0.55);
+      this.spawnShockwave(e.x, e.y, 105, '#ff7b00');
+      this.spawnCrater(e.x, e.y, 44, 10);
+      for (let k = 0; k < 18; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 70 + Math.random() * 170;
+        this.spawnParticle(e.x, e.y, Math.cos(a) * spd, Math.sin(a) * spd, 0.48, 4.4, k % 2 === 0 ? '#ffd166' : '#ff5d3d');
+      }
+      if (Math.hypot(this.player.x - e.x, this.player.y - e.y) < 100) this.hurtPlayer(e.dmg);
+      if (Math.hypot(e.x, e.y) < 95) {
+        this.fireFuel = Math.max(0, this.fireFuel - e.fireDmg);
+        this.addFireFloat(`-${Math.round(e.fireDmg)} BOOM`, '#ff4d6d');
+      }
+      for (const pad of this.world.pads) {
+        if (pad.building && Math.hypot(pad.x - e.x, pad.y - e.y) < 110) {
+          pad.building.hp -= e.structDmg; pad.building.flash = 1;
+          if (pad.building.hp <= 0) this.destroyStructure(pad);
+        }
+      }
+    }
+
     spawnNightEnemy() {
       const a = Math.random() * Math.PI * 2;
-      const d = 560 + Math.random() * 140;
-      const r = Math.random();
-      let type = 'stalker';
-      if (this.night >= 3 && r < 0.16) type = 'siege';
-      else if (this.night >= 2 && r < 0.32) type = 'brute';
-      else if (this.night >= 2 && r < 0.48) type = 'spitter';
-      else if (this.night >= 2 && r < 0.62) type = 'thief';
-      else if (this.night >= 4 && r < 0.76) type = 'phantom';
-      this.enemies.push(Entities.createEnemy(type, Math.cos(a) * d, Math.sin(a) * d, this.night, this.currentEvent));
+      const d = Math.min((this.currentWorldRadius || CONFIG.WORLD_RADIUS) - 45, 500 + Math.random() * 145 + Math.max(0, this.night - 1) * 14);
+      const defScale = this.getDefenseScale();
+      const pool = ['stalker', 'stalker'];
+      if (this.night >= 2) pool.push('brute', 'spitter', 'thief');
+      if (this.night >= 3) pool.push('siege', 'bone_archer');
+      if (this.night >= 4) pool.push('phantom', 'wolf');
+      if (this.night >= 6) pool.push('bomber');
+      if (this.night >= 7) pool.push('golem');
+      if (this.night >= 8) pool.push('shaman');
+      const type = pool[Math.floor(Math.random() * pool.length)];
+      this.enemies.push(Entities.createEnemy(type, Math.cos(a) * d, Math.sin(a) * d, this.night, this.currentEvent, defScale));
+      // Wolves hunt in mini-packs of 2!
+      if (type === 'wolf' && this.enemies.length < 32) {
+        const a2 = a + (Math.random() - 0.5) * 0.22;
+        this.enemies.push(Entities.createEnemy('wolf', Math.cos(a2) * (d + 24), Math.sin(a2) * (d + 24), this.night, this.currentEvent, defScale));
+      }
     }
 
     damageEnemy(e, amount, burn = false) {
@@ -1556,6 +1798,12 @@
       Audio.enemyDie();
       this.runStats.kills += 1; this.save.totalKills += 1;
       this.runStats.combo += 1; this.runStats.comboTimer = 3.2;
+      this.advanceBounty('kill', 1);
+      if (this.runStats.combo > 0 && this.runStats.combo % 12 === 0) {
+        this.feverTimer = 5.0;
+        this.spawnShockwave(this.player.x, this.player.y, 145, '#ff9f1c');
+        this.showBanner('FIRE BOOST! 2X COINS', '#ff9f1c', 2.2);
+      }
       const comboBonus = Math.min(2, 1 + Math.floor(this.runStats.combo / 5) * 0.25);
       const pts = Math.round(e.score * comboBonus);
       this.gainScore(pts, e.x, e.y);
@@ -1579,13 +1827,15 @@
         this.checkAch('night_5');
         this.showBanner(`${e.name} DEFEATED!`, '#ffd166', 3.0);
         SDK.happytime();
+        SDK.track('progression_completed', { step_id: 'boss', step_index: this.night, duration_sec: Math.round(this.runElapsedSec || 0) });
         for (let i = 0; i < 12; i++) this.spawnDrop('coin', e.x, e.y);
         for (let i = 0; i < e.gems; i++) this.spawnDrop('gem', e.x, e.y);
         this.spawnChest(e.x, e.y, true);
       } else {
         if (e.isBig) { this.spawnShockwave(e.x, e.y, 60, e.eyeColor); this.addTrauma(0.28); }
         if (Math.random() < 0.72 || e.isBig) {
-          const cnt = e.isBig ? 2 + (this.currentEvent.coinMult > 1.3 ? 1 : 0) : 1;
+          const baseCnt = e.isBig ? 2 + (this.currentEvent.coinMult > 1.3 ? 1 : 0) : 1;
+          const cnt = this.feverTimer > 0 ? baseCnt * 2 : baseCnt;
           for (let i = 0; i < cnt; i++) this.spawnDrop('coin', e.x, e.y);
         }
         if (e.gems > 0) this.spawnDrop('gem', e.x, e.y);
@@ -1639,7 +1889,7 @@
               if (Math.hypot(e.x - ix, e.y - iy) < pr.aoeR + e.r) {
                 this.damageEnemy(e, pr.dmg, true);
                 const ang = Math.atan2(e.y - iy, e.x - ix);
-                const kb = e.isBig ? 14 : 42;
+                const kb = e.type === 'boss' ? 0 : (e.isBig ? 5 : 42);
                 e.x += Math.cos(ang) * kb; e.y += Math.sin(ang) * kb;
               }
             }
@@ -1655,7 +1905,8 @@
         } else {
           for (const e of [...this.enemies]) {
             if (Math.hypot(pr.x - e.x, pr.y - e.y) < pr.r + e.r) {
-              this.damageEnemy(e, pr.dmg, Boolean(pr.flaming));
+              const effDmg = (pr.isArrow && e.arrowResist) ? Math.round(pr.dmg * (1 - e.arrowResist)) : pr.dmg;
+              this.damageEnemy(e, effDmg, Boolean(pr.flaming));
               this.projectiles.splice(i, 1); break;
             }
           }
@@ -1738,7 +1989,7 @@
     }
 
     spawnChest(x, y, rare = false) {
-      const maxD = CONFIG.PLAYABLE_RADIUS - 70;
+      const maxD = (this.currentPlayableRadius || CONFIG.PLAYABLE_RADIUS) - 70;
       const isClear = (cx, cy) => {
         if (Math.hypot(cx, cy) < 195) return false;
         for (const t of this.world.trees) if (t.alive && Math.hypot(cx - t.x, cy - t.y) < t.r + 48) return false;
@@ -1779,6 +2030,7 @@
     openMysteryChest(rare, cx = this.player.x, cy = this.player.y) {
       Audio.chestOpen();
       this.runStats.chests += 1;
+      this.advanceBounty('chest', 1);
       if (this.runStats.chests >= 3) this.checkAch('chest_3');
 
       const coins = Math.round((rare ? 34 : 18) + this.night * 5 + Math.random() * 10);
@@ -1926,10 +2178,12 @@
       this.newBestNight = this.night > this._preRunBestNight;
       this.newBestScore = this.runStats.score > this._preRunBestScore;
       this.save.runs += 1;
+      SDK.flushPerfSample(true);
       this.syncLiveProgress(true);
       this._runActive = false;
       SDK.sendScore(this.runStats.score);
       SDK.levelFailed(this.night);
+      SDK.track('progression_failed', { step_id: this.night <= 10 ? `night_${this.night}` : 'night_10_plus', step_index: this.night, phase: this.phase, reason_id: reason === 'THE CAMPFIRE WENT OUT' ? 'fire_out' : 'hp_zero', quest_idx: this.questIdx, revived: Boolean(this.runStats.revived), duration_sec: Math.round(this.runElapsedSec || 0) });
       SDK.gameplayStop();
       // Never stack a midgame ad on the same transition as the Rewarded Revive prompt on CrazyGames!
       if (this.runStats.revived || SDK.platform === 'playgama') SDK.requestInterstitialAd(this.save.runs);
@@ -1962,7 +2216,7 @@
       this.screenState = 'playing';
       this.lastFrame = performance.now();
       this.ui.closeModal();
-      this.showBanner('REVIVED! HOLD THE LIGHT!', '#ffd166', 2.2);
+      this.showBanner('REVIVED! KEEP FIGHTING!', '#ffd166', 2.2);
       SDK.gameplayStart();
       return true;
     }

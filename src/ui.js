@@ -36,7 +36,8 @@
     pistol: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 8h15l2 2-1.2 2H15l-1 2.2H9.5l-.6-2.2H6.5L5.2 18H2.2l1.6-6.2L3 8zm14-2h3v2h-3z"/></svg>',
     scatter: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 11h17l3-1v3l-3 1H12.5l-1.5 4H7.5l1.2-4H3.5L2 11zm18-3.5 2 1v1l-2-.5z"/><circle cx="21" cy="7" r="1.2" fill="#fb923c"/></svg>',
     moon: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14.5 3a9 9 0 1 0 6.5 14.5A7.5 7.5 0 0 1 14.5 3z"/></svg>',
-    chest: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3H3V8zm0 5h7v2h4v-2h7v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6z"/></svg>'
+    chest: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3H3V8zm0 5h7v2h4v-2h7v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6z"/></svg>',
+    gift: '<svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4.5" rx="1.4" fill="#ef4444" stroke="#450a0a" stroke-width="1.2"/><rect x="4.5" y="12" width="15" height="9.2" rx="1.5" fill="#dc2626" stroke="#450a0a" stroke-width="1.2"/><rect x="10.4" y="8" width="3.2" height="13.2" fill="#fde047"/><rect x="3" y="9.2" width="18" height="2" fill="#fde047"/><path d="M12 8C9.8 8 6.8 6.8 7.2 4.6 7.5 3.1 9.8 3.2 12 6.8 14.2 3.2 16.5 3.1 16.8 4.6 17.2 6.8 14.2 8 12 8z" fill="#facc15" stroke="#854d0e" stroke-width="1.1"/></svg>'
   };
 
   class UIController {
@@ -68,6 +69,7 @@
         titleBest: document.getElementById('title-best'),
         titleScore: document.getElementById('title-score'),
         titleStreak: document.getElementById('title-streak'),
+        btnFreeBonus: document.getElementById('btn-free-bonus'),
         titleHeroImg: document.getElementById('title-hero-img'),
         titleHeroName: document.getElementById('title-hero-name'),
         titleHeroRole: document.getElementById('title-hero-role'),
@@ -118,13 +120,18 @@
     }
 
     bind() {
-      document.getElementById('btn-play').addEventListener('click', () => { Audio.unlock(); this.game.startNewRun(); });
-      document.getElementById('btn-shop').addEventListener('click', () => { Audio.unlock(); Audio.click(); this.openShop('upgrades'); });
-      document.getElementById('btn-heroes-title').addEventListener('click', () => { Audio.unlock(); Audio.click(); this.openShop('heroes'); });
-      document.getElementById('btn-achievements').addEventListener('click', () => { Audio.unlock(); Audio.click(); this.openAchievements(); });
-      document.getElementById('btn-help-title').addEventListener('click', () => { Audio.unlock(); Audio.click(); this.openHelp(); });
-      document.getElementById('btn-pause').addEventListener('click', () => { Audio.click(); this.game.pauseGame(); });
-      document.getElementById('title-hero-card').addEventListener('click', () => { Audio.unlock(); Audio.click(); this.openShop('heroes'); });
+      document.getElementById('btn-play')?.addEventListener('click', () => {
+        if (!this.game) return;
+        Audio.unlock();
+        this.game.startNewRun();
+      });
+      document.getElementById('btn-shop')?.addEventListener('click', () => { Audio.unlock(); Audio.click(); this.openShop('upgrades'); });
+      document.getElementById('btn-heroes-title')?.addEventListener('click', () => { Audio.unlock(); Audio.click(); this.openShop('heroes'); });
+      document.getElementById('btn-achievements')?.addEventListener('click', () => { Audio.unlock(); Audio.click(); this.openAchievements(); });
+      document.getElementById('btn-help-title')?.addEventListener('click', () => { Audio.unlock(); Audio.click(); this.openHelp(); });
+      document.getElementById('btn-free-bonus')?.addEventListener('click', () => { Audio.unlock(); Audio.click(); this.openFreeBonusModal(); });
+      document.getElementById('btn-pause')?.addEventListener('click', () => { if (!this.game) return; Audio.click(); this.game.pauseGame(); });
+      document.getElementById('title-hero-card')?.addEventListener('click', () => { Audio.unlock(); Audio.click(); this.openShop('heroes'); });
 
       const toggleMute = () => {
         Audio.unlock();
@@ -136,13 +143,13 @@
       this.el.btnMute.addEventListener('click', toggleMute);
       this.el.btnTitleMute.addEventListener('click', toggleMute);
 
-      this.el.btnStoke.addEventListener('click', () => { Audio.unlock(); this.game.stokeFire(); });
-      this.el.btnBerry.addEventListener('click', () => { Audio.unlock(); this.game.eatBerry(); });
-      this.el.btnDash.addEventListener('click', () => { Audio.unlock(); this.game.triggerDash(); });
+      this.el.btnStoke.addEventListener('click', () => { if (!this.game) return; Audio.unlock(); this.game.stokeFire(); });
+      this.el.btnBerry.addEventListener('click', () => { if (!this.game) return; Audio.unlock(); this.game.eatBerry(); });
+      this.el.btnDash.addEventListener('click', () => { if (!this.game) return; Audio.unlock(); this.game.triggerDash(); });
       document.querySelectorAll('.wep-btn').forEach((btn) => {
         btn.addEventListener('click', () => { Audio.unlock(); this.game?.selectWeapon(btn.getAttribute('data-wep')); });
       });
-      this.el.buildBtn.addEventListener('click', () => { Audio.unlock(); this.openSmartBuildDrawer(); });
+      this.el.buildBtn.addEventListener('click', () => { if (!this.game) return; Audio.unlock(); this.openSmartBuildDrawer(); });
 
       this.setupJoystick();
     }
@@ -171,6 +178,7 @@
         const d = Math.hypot(dx, dy);
         if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
         knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        if (!this.game) return;
         this.game.joyVec.x = dx / maxR; this.game.joyVec.y = dy / maxR; this.game.joyVec.active = true;
       };
       const end = () => {
@@ -219,7 +227,25 @@
       this.el.titleGems.textContent = Save.data.gems;
       this.el.titleBest.textContent = Save.data.bestNight > 0 ? `BEST N${Save.data.bestNight}` : 'BEST --';
       this.el.titleScore.textContent = `${Save.data.bestScore}`;
-      this.el.titleStreak.textContent = `STREAK ${Save.data.streak}D`;
+      const today = Save.todayKey();
+      const canDaily = Save.data.dailyGiftDay !== today;
+      const usedBonusToday = Save.data.bonusAdsDay === today ? Save.data.bonusAdsCount : 0;
+      const canExtraAd = !SDK.hideRewarded && usedBonusToday < 5;
+      if (this.el.btnFreeBonus) {
+        this.el.btnFreeBonus.classList.remove('ready', 'calm', 'hidden');
+        if (canDaily && !SDK.hideRewarded) {
+          this.el.titleStreak.textContent = 'DAILY GIFT';
+          this.el.btnFreeBonus.classList.add('ready');
+        } else if (canExtraAd) {
+          this.el.titleStreak.textContent = 'BONUS +60G';
+          this.el.btnFreeBonus.classList.add('ready');
+        } else {
+          this.el.titleStreak.textContent = `DAY ${Save.data.streak || 1}`;
+          this.el.btnFreeBonus.classList.add('calm');
+        }
+      } else {
+        this.el.titleStreak.textContent = `STREAK ${Save.data.streak}D`;
+      }
       const hero = CONFIG.HEROES.find((h) => h.id === Save.data.selectedHero) || CONFIG.HEROES[0];
       if (this.el.titleHeroImg) this.el.titleHeroImg.src = Sprites.path(`hero_${hero.id}`);
       if (this.el.titleHeroName) this.el.titleHeroName.textContent = hero.name;
@@ -260,7 +286,10 @@
       this.el.hudCoins.textContent = game.resources.coins;
       this.el.hudGems.textContent = game.resources.gems;
 
-      if (game.runStats.combo >= 3) {
+      if (game.feverTimer > 0) {
+        this.el.hudCombo.textContent = `2X FIRE x${Math.max(12, game.runStats.combo)}!`;
+        this.el.hudCombo.classList.remove('hidden');
+      } else if (game.runStats.combo >= 3) {
         this.el.hudCombo.textContent = `x${game.runStats.combo} COMBO`;
         this.el.hudCombo.classList.remove('hidden');
       } else {
@@ -283,6 +312,16 @@
           this.el.questSteps.innerHTML = CONFIG.ONBOARDING_QUESTS.map((_, i) =>
             `<span class="q-dot ${i < game.questIdx ? 'done' : (i === game.questIdx ? 'active' : '')}">${i < game.questIdx ? '✓' : i + 1}</span>`
           ).join('');
+        } else if (game.bounty && !game.bountyDone) {
+          this.el.questCard.classList.remove('hidden');
+          this.el.questCard.classList.add('wave-mode');
+          this.el.questSteps.innerHTML = '';
+          this.el.questIcon.innerHTML = ICONS[game.bounty.icon] || ICONS.spark;
+          this.el.questTitle.textContent = game.bounty.title;
+          this.el.questHint.textContent = `${game.bounty.hint} · +${game.bounty.rewardCoins}G${game.bounty.rewardGems ? ` +${game.bounty.rewardGems}◆` : ''}`;
+          const bp = Math.min(game.bounty.target, game.bountyProg || 0);
+          this.el.questProg.textContent = `${bp}/${game.bounty.target}`;
+          this.el.questFill.style.width = `${(bp / game.bounty.target) * 100}%`;
         } else {
           this.el.questCard.classList.remove('hidden');
           this.el.questCard.classList.add('wave-mode');
@@ -437,7 +476,7 @@
             ` : ''}
           </div>
         `;
-        d.classList.remove('hidden');
+        d.classList.remove('hidden', 'has-8');
         document.body.classList.add('drawer-open');
         document.getElementById('bd-close').onclick = () => this.closeBuildDrawer();
         const upgBtn = document.getElementById('bd-upgrade');
@@ -447,7 +486,18 @@
         return;
       }
 
-      const cards = CONFIG.BUILD_TYPES.map((def) => {
+      const hasAnyTower = g.world.pads.some((p) => p.building && p.building.type === 'turret');
+      const offerFreeTower = !SDK.hideRewarded && !g.runStats.freeTowerUsed && !hasAnyTower;
+      const freeTowerCard = offerFreeTower ? `
+        <button class="build-item free-ad" id="bd-free-tower" title="Watch an ad to place your first Watchtower for free!">
+          <img class="bi-thumb" src="${Sprites.path('turret')}" alt="Watchtower" />
+          <strong>Watchtower</strong>
+          <small>FIRST TOWER</small>
+          <em>${SDK.hasRewardedAds ? 'FREE (AD)' : 'FREE!'}</em>
+        </button>
+      ` : '';
+
+      const cards = freeTowerCard + CONFIG.BUILD_TYPES.map((def) => {
         const afford = g.canAffordBuild(def.id, 0);
         const costParts = [`${def.wood}W`, `${def.stone}S`];
         if (def.coins > 0) costParts.push(`${def.coins}G`);
@@ -463,14 +513,26 @@
 
       d.innerHTML = `
         <div class="build-head">
-          <span>${pad.rubble ? 'REBUILD DEFENSE' : 'BUILD DEFENSE'}</span>
+          <span>${pad.rubble ? 'REBUILD' : 'BUILD'}</span>
           <button class="build-close" id="bd-close" aria-label="Close">${ICONS.close}</button>
         </div>
-        <div class="build-grid">${cards}</div>
+        <div class="build-grid ${offerFreeTower ? 'cols-8' : ''}">${cards}</div>
       `;
       d.classList.remove('hidden');
+      d.classList.toggle('has-8', offerFreeTower);
       document.body.classList.add('drawer-open');
       document.getElementById('bd-close').onclick = () => this.closeBuildDrawer();
+      const ftBtn = document.getElementById('bd-free-tower');
+      if (ftBtn) ftBtn.onclick = async () => {
+        ftBtn.disabled = true;
+        const ok = await SDK.requestRewardedAd('Free First Watchtower!', 'free-tower');
+        if (!ok) { if (ftBtn.isConnected) ftBtn.disabled = false; return; }
+        g.runStats.freeTowerUsed = true;
+        g.placeStructure(pad, 'turret', true);
+        Audio.upgrade();
+        this.closeBuildDrawer();
+        this.showToast('Free Watchtower Built!');
+      };
       d.querySelectorAll('[data-build]').forEach((btn) => {
         btn.onclick = () => {
           if (g.placeStructure(pad, btn.getAttribute('data-build'))) this.closeBuildDrawer();
@@ -523,9 +585,9 @@
 
       this.openModal(`
         <div class="modal-rivets"></div>
-        <div class="modal-kicker">NIGHT ${survivedNight} SURVIVED · HERO LV.${survivedNight + 1}</div>
-        <h2 class="modal-title">DAWN BLESSING</h2>
-        <p class="modal-sub">Level Up: +12% ATK · +14 Max HP · +2.5% Speed · +6% Defenses</p>
+        <div class="modal-kicker">NIGHT ${survivedNight} COMPLETE · LV.${survivedNight + 1}</div>
+        <h2 class="modal-title">PICK A POWER-UP</h2>
+        <p class="modal-sub">Level Up! +12% Power · +14 HP · +2.5% Speed · +6% Defense</p>
         <div class="perk-grid">${cards}</div>
       `);
 
@@ -546,8 +608,8 @@
       this.openModal(`
         <div class="modal-rivets"></div>
         <img class="modal-hero-art" src="${Sprites.path('chest')}" alt="Chest" />
-        <div class="modal-kicker">RARE RELIC CHEST</div>
-        <h2 class="modal-title">JACKPOT FOUND!</h2>
+        <div class="modal-kicker">TREASURE CHEST</div>
+        <h2 class="modal-title">BONUS LOOT!</h2>
         <div class="loot-row">${rows}</div>
         <div class="modal-actions">
           <button class="gbtn gbtn-gold" id="chest-claim">CLAIM</button>
@@ -581,11 +643,11 @@
           </button>
           <button class="toggle-tile ${Save.data.musicMuted ? '' : 'on'}" id="p-music">
             <span class="tt-icon">${ICONS.music}</span>
-            <span>AMBIENT</span><strong>${Save.data.musicMuted ? 'OFF' : 'ON'}</strong>
+            <span>MUSIC</span><strong>${Save.data.musicMuted ? 'OFF' : 'ON'}</strong>
           </button>
           <button class="toggle-tile ${Save.data.lowFx ? '' : 'on'}" id="p-fx">
             <span class="tt-icon">${ICONS.spark}</span>
-            <span>VFX</span><strong>${Save.data.lowFx ? 'LOW' : 'HIGH'}</strong>
+            <span>EFFECTS</span><strong>${Save.data.lowFx ? 'LOW' : 'HIGH'}</strong>
           </button>
           <button class="toggle-tile ${Save.data.reduceShake ? '' : 'on'}" id="p-shake">
             <span class="tt-icon">${ICONS.shake}</span>
@@ -619,7 +681,7 @@
       this.openModal(`
         <div class="modal-rivets"></div>
         <h2 class="modal-title">QUIT RUN?</h2>
-        <p class="modal-sub">Current run coins &amp; progress will not be saved until Dawn/Game Over.</p>
+        <p class="modal-sub">Coins from this run save after each morning or Game Over.</p>
         <div class="modal-actions">
           <button class="gbtn gbtn-gold" id="cq-cancel">KEEP PLAYING</button>
           <button class="gbtn gbtn-danger" id="cq-yes">QUIT</button>
@@ -635,14 +697,14 @@
         <div class="modal-rivets"></div>
         <h2 class="modal-title">CONTROLS &amp; TIPS</h2>
         <div class="help-list">
-          <div><kbd>WASD / Arrows</kbd><span>Move Hero (Auto-gather &amp; Auto-attack)</span></div>
-          <div><kbd>Click</kbd><span>Manual Swing / Open Build Plot / Stoke Fire</span></div>
-          <div><kbd>1 / 2 / 3</kbd><span>Switch Weapon: Axe / Pistol / Shotgun</span></div>
-          <div><kbd>SPACE / SHIFT</kbd><span>Dash &amp; Dodge Boss Slam</span></div>
-          <div><kbd>B / E</kbd><span>Open Build / Upgrade Menu</span></div>
-          <div><kbd>F</kbd><span>Stoke Campfire with Wood</span></div>
-          <div><kbd>Q / H</kbd><span>Eat Berry to Heal HP</span></div>
-          <div><kbd>ESC</kbd><span>Close Menu / Pause Game</span></div>
+          <div><kbd>WASD / Arrows</kbd><span>Move (Auto-chop &amp; auto-attack)</span></div>
+          <div><kbd>Click</kbd><span>Attack / Build / Add Wood</span></div>
+          <div><kbd>1 / 2 / 3</kbd><span>Switch: Axe / Pistol / Shotgun</span></div>
+          <div><kbd>SPACE / SHIFT</kbd><span>Dash away from attacks</span></div>
+          <div><kbd>B / E</kbd><span>Build / Upgrade menu</span></div>
+          <div><kbd>F</kbd><span>Add Wood to fire</span></div>
+          <div><kbd>Q / H</kbd><span>Eat Berry to heal HP</span></div>
+          <div><kbd>ESC</kbd><span>Pause / Close menu</span></div>
         </div>
         <div class="modal-actions">
           <button class="gbtn gbtn-gold" id="help-close">GOT IT</button>
@@ -754,7 +816,7 @@
       this.openModal(`
         <div class="modal-rivets"></div>
         <h2 class="modal-title">RESET ALL SAVE DATA?</h2>
-        <p class="modal-sub">This permanently clears coins, gems, heroes, upgrades, and best records.</p>
+        <p class="modal-sub">This deletes all coins, gems, heroes, upgrades &amp; best scores.</p>
         <div class="modal-actions">
           <button class="gbtn gbtn-gold" id="cr-cancel">KEEP PROGRESS</button>
           <button class="gbtn gbtn-danger" id="cr-yes">YES, RESET</button>
@@ -786,7 +848,7 @@
 
       this.openModal(`
         <div class="modal-rivets"></div>
-        <h2 class="modal-title">BADGES &amp; MILESTONES</h2>
+        <h2 class="modal-title">BADGES</h2>
         <div class="shop-list">${rows}</div>
         <div class="modal-actions">
           <button class="gbtn gbtn-gold" id="ach-done">CLOSE</button>
@@ -795,10 +857,97 @@
       document.getElementById('ach-done').onclick = () => this.closeSubModal();
     }
 
+    pulseTitleBank() {
+      [this.el.titleCoins, this.el.titleGems].forEach((node) => {
+        const pill = node?.closest('.cur-pill');
+        if (!pill) return;
+        pill.classList.remove('bank-pop');
+        void pill.offsetWidth;
+        pill.classList.add('bank-pop');
+      });
+    }
+
+    openFreeBonusModal() {
+      const today = Save.todayKey();
+      const canDaily = Save.data.dailyGiftDay !== today;
+      const usedToday = Save.data.bonusAdsDay === today ? Save.data.bonusAdsCount : 0;
+      const leftToday = Math.max(0, 5 - usedToday);
+      const dailyCoins = Math.min(150, 100 + Math.max(0, (Save.data.streak || 1) - 1) * 15);
+      const dailyGems = (Save.data.streak || 1) >= 7 ? 2 : 1;
+
+      const grantBankReward = (coins, gems, label, isDaily) => {
+        if (isDaily) Save.data.dailyGiftDay = today;
+        else {
+          Save.data.bonusAdsDay = today;
+          Save.data.bonusAdsCount = usedToday + 1;
+        }
+        Save.data.coins += coins;
+        Save.data.gems += gems;
+        Save.data.totalCoins += coins;
+        Save.save();
+        Audio.gem();
+        this.refreshTitleStats();
+        this.pulseTitleBank();
+        this.showToast(`${label}: +${coins}G +${gems} Gem added to Bank!`);
+      };
+
+      const bodyHtml = canDaily ? `
+        <div class="go-crest">${ICONS.gift}</div>
+        <h2 class="modal-title">DAILY BONUS!</h2>
+        <p class="modal-sub">Day ${Save.data.streak || 1} gift — saved to your Home Bank (Upgrades &amp; Heroes)!</p>
+        <div class="loot-row">
+          <span class="loot-pill gold">${ICONS.coin}+${dailyCoins} Coins</span>
+          <span class="loot-pill gem">${ICONS.gem}+${dailyGems} Gem${dailyGems > 1 ? 's' : ''}</span>
+        </div>
+        <div class="modal-actions col">
+          ${!SDK.hideRewarded ? `<button class="gbtn gbtn-gold" id="gift-claim-daily">${SDK.hasRewardedAds ? 'WATCH AD &amp; CLAIM' : 'CLAIM DAILY BONUS'}</button>` : `<button class="gbtn gbtn-dark" disabled>ADS UNAVAILABLE</button>`}
+          <button class="gbtn gbtn-ghost-box" id="gift-close">LATER</button>
+        </div>
+      ` : `
+        <div class="go-crest">${ICONS.gift}</div>
+        <h2 class="modal-title">EXTRA BONUS!</h2>
+        <p class="modal-sub">Watch an ad for extra Home Bank coins &amp; gem (${leftToday}/5 left today).</p>
+        <div class="loot-row">
+          <span class="loot-pill gold">${ICONS.coin}+60 Coins</span>
+          <span class="loot-pill gem">${ICONS.gem}+1 Gem</span>
+        </div>
+        <div class="modal-actions col">
+          ${!SDK.hideRewarded && leftToday > 0 ? `<button class="gbtn gbtn-green" id="gift-watch-ad">${SDK.hasRewardedAds ? 'WATCH AD (+60G +1 GEM)' : 'CLAIM +60G +1 GEM'}</button>` : `<button class="gbtn gbtn-dark" disabled>COME BACK TOMORROW</button>`}
+          <button class="gbtn gbtn-ghost-box" id="gift-close">CLOSE</button>
+        </div>
+      `;
+
+      this.openModal(`<div class="modal-rivets"></div>${bodyHtml}`);
+      document.getElementById('gift-close').onclick = () => this.closeSubModal();
+
+      const cDaily = document.getElementById('gift-claim-daily');
+      if (cDaily) cDaily.onclick = async () => {
+        cDaily.disabled = true;
+        const ok = await SDK.requestRewardedAd(`Daily Bonus: +${dailyCoins}G +${dailyGems} Gem!`, 'bonus-crate');
+        if (!ok) { if (cDaily.isConnected) cDaily.disabled = false; return; }
+        grantBankReward(dailyCoins, dailyGems, 'Daily Bonus', true);
+        this.openFreeBonusModal();
+      };
+
+      const cAd = document.getElementById('gift-watch-ad');
+      if (cAd) cAd.onclick = async () => {
+        cAd.disabled = true;
+        const ok = await SDK.requestRewardedAd('Extra Bonus: +60G +1 Gem!', 'bonus-crate');
+        if (!ok) { if (cAd.isConnected) cAd.disabled = false; return; }
+        grantBankReward(60, 1, 'Extra Bonus', false);
+        this.openFreeBonusModal();
+      };
+    }
+
     openGameOver(reason, game) {
       this.lastGameOverReason = reason || 'THE CAMPFIRE WENT OUT';
       const newBestHtml = (game.newBestNight || game.newBestScore)
-        ? `<div class="new-best-pill">${ICONS.crown} NEW BEST RECORD!</div>` : '';
+        ? `<div class="new-best-pill">${ICONS.crown} NEW BEST RECORD!</div>`
+        : (Save.data.bestNight > game.night && Save.data.bestNight - game.night <= 3
+          ? `<div class="modal-kicker" style="color:#ffd166;">SO CLOSE — ${Save.data.bestNight - game.night} night(s) from Best N${Save.data.bestNight}!</div>`
+          : (Save.data.bestScore > game.runStats.score && Save.data.bestScore - game.runStats.score <= 300
+            ? `<div class="modal-kicker" style="color:#ffd166;">SO CLOSE — ${Save.data.bestScore - game.runStats.score} pts from Best Score!</div>`
+            : ''));
       const dblAmt = Math.max(game.resources.coins, game.runStats.earnedCoins);
       const isOut = this.lastGameOverReason.includes('FIRE');
 

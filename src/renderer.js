@@ -107,13 +107,15 @@
       ctx.translate(-camX, -camY);
 
       // 1. Seamless forest floor + warm clearing earth
-      const padBound = CONFIG.WORLD_RADIUS + 900;
+      const worldR = game.currentWorldRadius || CONFIG.WORLD_RADIUS;
+      const playR = game.currentPlayableRadius || CONFIG.PLAYABLE_RADIUS;
+      const padBound = worldR + 900;
       ctx.fillStyle = this.groundPattern;
       ctx.fillRect(-padBound, -padBound, padBound * 2, padBound * 2);
       ctx.drawImage(tex.clearing, -320, -320, 640, 640);
 
       // Deep seamless outer mist fade
-      const rimGrad = ctx.createRadialGradient(0, 0, CONFIG.PLAYABLE_RADIUS - 180, 0, 0, CONFIG.WORLD_RADIUS + 460);
+      const rimGrad = ctx.createRadialGradient(0, 0, playR - 180, 0, 0, worldR + 460);
       rimGrad.addColorStop(0, 'rgba(10, 18, 16, 0)');
       rimGrad.addColorStop(0.45, 'rgba(9, 17, 16, 0.36)');
       rimGrad.addColorStop(0.75, 'rgba(7, 12, 18, 0.7)');
@@ -181,6 +183,9 @@
       }
       this.pushWallLogDrawItems(drawList, ctx, game);
       for (const chest of game.chests) drawList.push({ y: chest.y + 8, fn: () => this.drawChest(ctx, chest, game.time) });
+      if (game.flares && game.flares.length) {
+        for (const fl of game.flares) drawList.push({ y: fl.y + 10, fn: () => this.drawFlare(ctx, fl, game.time) });
+      }
       for (const drop of game.drops) drawList.push({ y: drop.y + 4, fn: () => this.drawDrop(ctx, drop, game.time) });
       for (const e of game.enemies) drawList.push({ y: e.y + e.r * 0.4, fn: () => this.drawEnemy(ctx, e, game.time) });
       drawList.push({ y: game.player.y + 10, fn: () => this.drawPlayer(ctx, game) });
@@ -391,7 +396,10 @@
           const d = Math.hypot(p.x - game.player.x, p.y - game.player.y);
           if (d < bd) { bd = d; best = p; }
         }
-        return best ? { x: best.x, y: best.y, topY: best.y - 54, color: '#ffd166', label: 'BUILD' } : null;
+        if (!best) return null;
+        if (game.ui.activePad && game.ui.activePad.id === best.id) return null;
+        const isTouch = document.body.classList.contains('has-touch');
+        return { x: best.x, y: best.y, topY: best.y - 54, color: '#ffd166', label: isTouch ? 'BUILD' : 'BUILD [B]', padId: best.id };
       }
       return null;
     }
@@ -424,27 +432,22 @@
       ctx.restore();
     }
 
-    drawGuideArrow(ctx, game) {
-      const tgt = this.getGuideTarget(game);
-      if (!tgt) return;
-      const bob = Math.sin(game.time * 6) * 6;
-      const x = tgt.x;
-      const y = tgt.topY + bob;
+    drawFloatingPrompt(ctx, x, topY, bob, color, label) {
+      const y = topY + bob;
       ctx.save();
-      // Sleek pill tag + glowing downward chevron (zero overlap with tree art!)
       ctx.font = '900 11px system-ui, sans-serif';
-      const tw = ctx.measureText(tgt.label).width + 18;
-      ctx.fillStyle = 'rgba(14, 20, 30, 0.9)';
-      ctx.strokeStyle = tgt.color;
+      const tw = ctx.measureText(label).width + 18;
+      ctx.fillStyle = 'rgba(14, 20, 30, 0.92)';
+      ctx.strokeStyle = color;
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(x - tw / 2, y - 36, tw, 20, 10); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = tgt.color;
+      ctx.fillStyle = color;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(tgt.label, x, y - 26);
+      ctx.fillText(label, x, y - 26);
 
-      ctx.shadowColor = tgt.color;
+      ctx.shadowColor = color;
       ctx.shadowBlur = 12;
-      ctx.fillStyle = tgt.color;
+      ctx.fillStyle = color;
       ctx.strokeStyle = '#14191e';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -455,6 +458,23 @@
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+    }
+
+    drawGuideArrow(ctx, game) {
+      const bob = Math.sin(game.time * 6) * 6;
+      const tgt = this.getGuideTarget(game);
+      if (tgt) this.drawFloatingPrompt(ctx, tgt.x, tgt.topY, bob, tgt.color, tgt.label);
+
+      // Single unified bouncing BUILD [B] (or BUILD on touch) prompt for whichever empty plot hero stands near
+      const np = game.nearestPad;
+      if (np && !np.building && !np.rubble) {
+        const drawerOpenHere = game.ui.activePad && game.ui.activePad.id === np.id;
+        const alreadyShownByGuide = tgt && tgt.padId === np.id;
+        if (!drawerOpenHere && !alreadyShownByGuide) {
+          const isTouch = document.body.classList.contains('has-touch');
+          this.drawFloatingPrompt(ctx, np.x, np.y - 54, bob, '#ffd166', isTouch ? 'BUILD' : 'BUILD [B]');
+        }
+      }
     }
 
     drawBuildPads(ctx, game) {
@@ -509,23 +529,12 @@
           ctx.lineWidth = isNear ? 2.8 : 2;
           ctx.beginPath(); ctx.ellipse(0, 4, 26, 16, 0, 0, Math.PI * 2); ctx.stroke();
 
-          const heroOver = Math.hypot(game.player.x - pad.x, game.player.y - pad.y) < 48;
           const drawerOpenHere = game.ui.activePad && game.ui.activePad.id === pad.id;
-          if (!heroOver && !drawerOpenHere) {
-            ctx.fillStyle = isNear ? '#ffd166' : 'rgba(255, 228, 175, 0.8)';
+          if (!isNear && !drawerOpenHere) {
+            ctx.fillStyle = 'rgba(255, 228, 175, 0.8)';
             ctx.font = '900 10px system-ui, sans-serif';
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText(isNear ? 'BUILD [B]' : 'PLOT', 0, 4);
-          } else if (isNear && !drawerOpenHere) {
-            // Draw crisp prompt cleanly high above hero's head (never overlaps face!)
-            ctx.fillStyle = 'rgba(18, 14, 10, 0.94)';
-            ctx.strokeStyle = '#ffd166';
-            ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.roundRect(-36, -92, 72, 20, 10); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#ffd166';
-            ctx.font = '900 10px system-ui, sans-serif';
-            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText('BUILD [B]', 0, -82);
+            ctx.fillText('PLOT', 0, 4);
           }
         } else if (isNear && pad.building.type !== 'wall') {
           ctx.strokeStyle = 'rgba(255, 209, 102, 0.85)'; ctx.lineWidth = 2.6;
@@ -927,15 +936,23 @@
       // Compute flame base strictly RELATIVE to the fixed pit geometry (dead-center of crossed logs)!
       const flameBaseY = pitBottomY - pitH * 0.44;
       const fireScale = fuelRatio <= 0.01 ? 0 : (0.20 + Math.pow(fuelRatio, 0.85) * 0.88);
-      // Warm inner ember bed fading smoothly with light/fuel
+      // Warm inner ember bed fading smoothly with light/fuel (+ Night tier Hearth glow!)
       if (fuelRatio > 0.02) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const eg = ctx.createRadialGradient(0, flameBaseY, 2, 0, flameBaseY, 22 + fuelRatio * 24);
-        eg.addColorStop(0, `rgba(255, 175, 55, ${0.14 + fuelRatio * 0.28})`);
+        const tier = game.powerTier || 0;
+        const eg = ctx.createRadialGradient(0, flameBaseY, 2, 0, flameBaseY, 22 + fuelRatio * 24 + tier * 10);
+        if (tier >= 3) {
+          eg.addColorStop(0, `rgba(125, 240, 255, ${0.24 + fuelRatio * 0.28})`);
+          eg.addColorStop(0.55, `rgba(255, 190, 60, ${0.18 + fuelRatio * 0.2})`);
+        } else if (tier >= 1) {
+          eg.addColorStop(0, `rgba(255, 225, 95, ${0.20 + fuelRatio * 0.3})`);
+        } else {
+          eg.addColorStop(0, `rgba(255, 175, 55, ${0.14 + fuelRatio * 0.28})`);
+        }
         eg.addColorStop(1, 'rgba(255, 90, 0, 0)');
         ctx.fillStyle = eg;
-        ctx.beginPath(); ctx.ellipse(0, flameBaseY + 2, 24 + fuelRatio * 24, 15 + fuelRatio * 14, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(0, flameBaseY + 2, 24 + fuelRatio * 24 + tier * 10, 15 + fuelRatio * 14 + tier * 6, 0, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
       // Rising soft smoke curls proportional to fuel height
@@ -1339,6 +1356,24 @@
 
     drawPlayer(ctx, game) {
       const p = game.player;
+      const hScale = game.heroScale || 1;
+      const footX = p.x;
+      const footY = p.y + 16;
+      ctx.save();
+      if (hScale !== 1) {
+        ctx.translate(footX, footY);
+        ctx.scale(hScale, hScale);
+        ctx.translate(-footX, -footY);
+      }
+      try {
+        this._drawPlayerInner(ctx, game);
+      } finally {
+        ctx.restore();
+      }
+    }
+
+    _drawPlayerInner(ctx, game) {
+      const p = game.player;
       const t = game.time;
       const img = Sprites.get(`hero_${game.hero.id}`) || Sprites.get('hero_lumberjack');
       if (!img) return;
@@ -1572,6 +1607,38 @@
     }
 
     drawEnemy(ctx, e, t) {
+      const NEW_SHEETS = {
+        bone_archer: { h: 68, barW: 32, barC: '#fde047' },
+        wolf:        { h: 56, barW: 30, barC: '#fb923c' },
+        bomber:      { h: 60, barW: 30, barC: '#ff7b00' },
+        golem:       { h: 90, barW: 44, barC: '#38bdf8' },
+        shaman:      { h: 74, barW: 34, barC: '#34d399' }
+      };
+      if (NEW_SHEETS[e.type]) {
+        const cfg = NEW_SHEETS[e.type];
+        const phN = (e.walkPhase || 0) + e.phase;
+        const mbN = e.moveBlend !== undefined ? e.moveBlend : 1;
+        const bf = Sprites.get(`anim_${e.type}_bf`);
+        const rn = Sprites.get(`anim_${e.type}_run`) || Sprites.get('anim_stalker_run');
+        if ((e.moveDir === 'back' || e.moveDir === 'front') && bf) {
+          const step = Math.floor((((phN * (e.type === 'wolf' ? 1.25 : 0.95)) % (Math.PI * 2)) / (Math.PI * 2)) * 2 + 2) % 2;
+          const fi = (e.moveDir === 'back' ? 0 : 2) + step;
+          const hop = step === 0 ? -3.5 : 1.0;
+          const dx = e.diagX || 0;
+          this.drawStripFrame(ctx, bf, 4, fi, e.x, e.y + e.r * 0.55 + hop * mbN, cfg.h, {
+            flipX: dx < 0, rot: dx * 0.07, flash: e.hitFlash
+          });
+        } else if (rn) {
+          const fi = Math.floor((((phN * (e.type === 'wolf' ? 1.25 : 0.95)) % (Math.PI * 2)) / (Math.PI * 2)) * 4 + 4) % 4;
+          const hop = (fi === 0 || fi === 3) ? -3.5 : 0.5;
+          const dPitch = Math.max(-0.12, Math.min(0.12, (e.diagY || 0) * 0.12)) * (e.facing < 0 ? -1 : 1);
+          this.drawStripFrame(ctx, rn, 4, fi, e.x, e.y + e.r * 0.55 + hop * mbN, cfg.h, {
+            flipX: e.facing < 0, rot: dPitch, flash: e.hitFlash
+          });
+        }
+        if (e.hp < e.maxHp) this.drawMiniBar(ctx, e.x, e.y - cfg.h * 0.92, cfg.barW, 5.5, e.hp / e.maxHp, cfg.barC);
+        return;
+      }
       const key = e.type === 'siege' ? 'enemy_brute' : `enemy_${e.type}`;
       const img = Sprites.get(key);
       if (!img) return;
@@ -1880,7 +1947,9 @@
       ctx.translate(gx, gy);
       if (aimLeft) ctx.scale(-1, 1);
       ctx.rotate(visPitch + kickRot);
-      ctx.scale(scaleX, 1);
+      // Scale weapon visibly larger across nights (relative to feet-scaled hero!)
+      const extraWepScale = Math.min(1.22, (game.weaponScale || 1) / Math.max(1, game.heroScale || 1));
+      ctx.scale(scaleX * extraWepScale, extraWepScale);
       ctx.translate(recoilX, 0);
 
       const w = isAxe ? 42 : (isPistol ? 36 : 48);
@@ -2160,10 +2229,30 @@
       ctx.restore();
     }
 
+    drawFlare(ctx, fl, t) {
+      const pulse = 0.75 + Math.sin(t * 7 + fl.pulse) * 0.25;
+      ctx.save();
+      // Rising vertical golden beacon beam
+      const bg = ctx.createLinearGradient(fl.x, fl.y, fl.x, fl.y - 160);
+      bg.addColorStop(0, `rgba(255, 224, 102, ${0.42 * pulse})`);
+      bg.addColorStop(1, 'rgba(255, 160, 0, 0)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(fl.x - 12, fl.y - 160, 24, 160);
+      // Pulsing ring around drop spot
+      ctx.strokeStyle = `rgba(255, 224, 102, ${0.75 * pulse})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(fl.x, fl.y + 4, 28 * pulse + 6, 15 * pulse + 3, 0, 0, Math.PI * 2); ctx.stroke();
+      const crateImg = Sprites.get('crate') || Sprites.get('chest');
+      if (crateImg) this.drawSprite(ctx, crateImg, fl.x, fl.y + 10, 48);
+      this.drawMiniBar(ctx, fl.x, fl.y - 44, 38, 5.5, fl.life / fl.maxLife, '#ffe066');
+      ctx.restore();
+    }
+
     drawPointers(ctx, game, camX, camY) {
       const w = this.width, h = this.height;
       const targets = [];
       for (const c of game.chests) targets.push({ x: c.x, y: c.y, color: '#ffd166' });
+      if (game.flares) for (const fl of game.flares) targets.push({ x: fl.x, y: fl.y, color: '#7cf7e4' });
       for (const e of game.enemies) if (e.type === 'boss' || e.type === 'siege') targets.push({ x: e.x, y: e.y, color: '#ff7b00' });
       if (Math.hypot(game.player.x, game.player.y) > 310) targets.push({ x: 0, y: 0, color: '#ff9f1c' });
 

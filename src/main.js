@@ -85,6 +85,10 @@
     }
 
     SDK.gameReady();
+    // Preload deferred hero & late-night enemy animation sheets quietly in the background
+    if (typeof Sprites.loadDeferred === 'function') {
+      setTimeout(() => Sprites.loadDeferred(), 120);
+    }
   }
 
   if (document.readyState === 'loading') {

@@ -28,7 +28,12 @@
     musicMuted: false,
     lowFx: false,
     reduceShake: false,
-    tutorialDone: false
+    tutorialDone: false,
+    welcomeGiftClaimed: false,
+    dailyGiftDay: '',
+    bonusAdsDay: '',
+    bonusAdsCount: 0,
+    freeStartTower: false
   };
 
   class SaveManager {
@@ -68,6 +73,11 @@
       out.lowFx = Boolean(raw.lowFx);
       out.reduceShake = Boolean(raw.reduceShake);
       out.tutorialDone = Boolean(raw.tutorialDone);
+      out.welcomeGiftClaimed = Boolean(raw.welcomeGiftClaimed);
+      out.dailyGiftDay = typeof raw.dailyGiftDay === 'string' ? raw.dailyGiftDay : '';
+      out.bonusAdsDay = typeof raw.bonusAdsDay === 'string' ? raw.bonusAdsDay : '';
+      out.bonusAdsCount = Math.min(20, this.safeInt(raw.bonusAdsCount));
+      out.freeStartTower = Boolean(raw.freeStartTower);
 
       if (Array.isArray(raw.unlockedHeroes)) {
         const valid = new Set(CONFIG.HEROES.map((h) => h.id));

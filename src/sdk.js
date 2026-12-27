@@ -17,7 +17,9 @@
       this._pgRewardCb = null;
       this._pgInterstitialCb = null;
       this.language = 'en';
+      this.gameVersion = (window.LC.CONFIG && window.LC.CONFIG.VERSION) || '3.1.0';
       this._pgInLevel = false;
+      this._perf = { windowStart: 0, activeMs: 0, frames: [], over50: 0, over100: 0, over250: 0, over500: 0, over1000: 0 };
       this.isYouTube = false;
       this.inYouTubeEnv = false;
       this._ytLoaded = false;
@@ -124,6 +126,7 @@
         if (window.bridge && typeof window.bridge.initialize === 'function') {
           this.pg = window.bridge;
           this.platform = 'playgama';
+          try { this.pg.gameVersion = this.gameVersion; } catch (_) {}
           this.initPromise = Promise.resolve(this.pg.initialize())
             .then(() => {
               this._pgReady = true;
@@ -290,11 +293,125 @@
       });
     }
 
+    _sanitizeEventData(data) {
+      if (!data || typeof data !== 'object') return undefined;
+      const out = {};
+      let count = 0;
+      for (const [k, v] of Object.entries(data)) {
+        if (count >= 24) break;
+        const key = String(k).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
+        if (!key) continue;
+        if (typeof v === 'boolean') { out[key] = v; count += 1; }
+        else if (typeof v === 'number' && Number.isFinite(v)) { out[key] = v; count += 1; }
+        else if (typeof v === 'string') { out[key] = v.slice(0, 64); count += 1; }
+      }
+      return count > 0 ? out : undefined;
+    }
+
+    // Playgama-only bounded custom analytics adapter (zero PII, zero per-frame spam).
+    track(eventName, data) {
+      if (this.platform !== 'playgama') return;
+      const name = String(eventName || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 48);
+      if (!name) return;
+      const payload = this._sanitizeEventData(data);
+      this._enqueue(() => {
+        if (this._pgReady && this.pg && this.pg.analytics && typeof this.pg.analytics.send === 'function') {
+          if (payload) this.pg.analytics.send(name, payload);
+          else this.pg.analytics.send(name);
+        }
+      });
+    }
+
+    resetPerfWindow() {
+      const p = this._perf;
+      p.windowStart = 0;
+      p.activeMs = 0;
+      p.frames.length = 0;
+      p.over50 = 0;
+      p.over100 = 0;
+      p.over250 = 0;
+      p.over500 = 0;
+      p.over1000 = 0;
+    }
+
+    recordPerfFrame(frameMs) {
+      if (this.platform !== 'playgama') return;
+      if (!Number.isFinite(frameMs) || frameMs <= 0) return;
+      // Ignore hidden/background gaps so tab switching never looks like a frozen frame.
+      if (frameMs > 1500) {
+        this.resetPerfWindow();
+        return;
+      }
+      const p = this._perf;
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (!p.windowStart) p.windowStart = now;
+      p.activeMs += frameMs;
+      if (p.frames.length < 4000) p.frames.push(frameMs);
+      if (frameMs > 50) p.over50 += 1;
+      if (frameMs > 100) p.over100 += 1;
+      if (frameMs > 250) p.over250 += 1;
+      if (frameMs > 500) p.over500 += 1;
+      if (frameMs > 1000) p.over1000 += 1;
+      if (p.activeMs >= 30000) this.flushPerfSample(false);
+    }
+
+    flushPerfSample(force = false) {
+      if (this.platform !== 'playgama') return;
+      const p = this._perf;
+      const minMs = force ? 10000 : 30000;
+      if (p.activeMs < minMs || p.frames.length < 10) {
+        if (force) this.resetPerfWindow();
+        return;
+      }
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      const sorted = p.frames.slice().sort((a, b) => a - b);
+      const n = sorted.length;
+      const pick = (q) => sorted[Math.min(n - 1, Math.max(0, Math.floor((n - 1) * q)))];
+      const round1 = (x) => Math.round(x * 10) / 10;
+      const p50 = pick(0.50);
+      const p90 = pick(0.90);
+      const p95 = pick(0.95);
+      const p99 = pick(0.99);
+      const maxMs = sorted[n - 1];
+      const fpsAvg = round1((n * 1000) / p.activeMs);
+      const fpsP10 = p90 > 0 ? round1(Math.min(240, 1000 / p90)) : 0;
+      const sample = {
+        target_fps: 60,
+        window_ms: Math.round(Math.max(p.activeMs, now - p.windowStart)),
+        active_ms: Math.round(p.activeMs),
+        frame_count: n,
+        fps_avg: fpsAvg,
+        fps_p10: fpsP10,
+        frame_time_p50_ms: round1(p50),
+        frame_time_p95_ms: round1(p95),
+        frame_time_p99_ms: round1(p99),
+        frame_time_max_ms: round1(maxMs),
+        frames_over_50ms: p.over50,
+        frames_over_100ms: p.over100,
+        frames_over_250ms: p.over250,
+        frames_over_500ms: p.over500,
+        frames_over_1000ms: p.over1000,
+        game_version: this.gameVersion
+      };
+      const perfObj = (typeof performance !== 'undefined') ? performance : null;
+      if (perfObj && perfObj.memory && Number.isFinite(perfObj.memory.usedJSHeapSize) && perfObj.memory.usedJSHeapSize > 0) {
+        sample.memory_measurement_supported = true;
+        sample.memory_used_mb = round1(perfObj.memory.usedJSHeapSize / (1024 * 1024));
+        sample.memory_measurement_type = 'js_heap_used';
+      } else {
+        sample.memory_measurement_supported = false;
+      }
+      this.resetPerfWindow();
+      this.track('performance_sample', sample);
+    }
+
     _pgPlacement(rewardId) {
       const id = this._sanitizeRewardId(rewardId);
       if (id === 'revive-run') return 'revive';
       if (id === 'double-end-coins') return 'double_coins';
       if (id === 'double-chest-loot') return 'double_chest';
+      if (id === 'bonus-crate') return 'bonus_crate';
+      if (id === 'free-tower') return 'free_tower';
       return id;
     }
 
@@ -476,6 +593,7 @@
 
         // 1. YouTube Playables (requires static string rewardId; resolves Promise<boolean>)
         if (this.platform === 'youtube' && this.yt && this.yt.ads && typeof this.yt.ads.requestRewardedAd === 'function') {
+          if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
           this.gameplayStop();
           this._emitPause();
           Promise.resolve(this.yt.ads.requestRewardedAd(safeId))
@@ -531,6 +649,7 @@
 
         // 3. Poki v2 Rewarded Break
         if (this.platform === 'poki' && this.poki && typeof this.poki.rewardedBreak === 'function') {
+          if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
           this.gameplayStop();
           this._emitPause();
           this.initPromise.then(() => {
@@ -605,7 +724,7 @@
           return;
         }
 
-        // 5. Honest standalone/preview bonus overlay (itch.io / local test)
+        // 6. Honest standalone/preview bonus overlay (itch.io / local test)
         const isLocal = /^(localhost|127\.0\.0\.1|)$/.test(window.location.hostname || '');
         this._showNotice(
           isLocal ? 'AD PREVIEW' : 'BONUS REWARD',
